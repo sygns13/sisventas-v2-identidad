@@ -50,8 +50,9 @@ clients:
     attributes:
       pkce.code.challenge.method: S256
       post.logout.redirect.uris: "http://app.spike.test/*"
-    defaultClientScopes: [basic, profile, email, roles, sv-aud, sv-roles]
-    optionalClientScopes: [organization, sv-tenant-alias, sv-org-detalle, sv-tenant-o2]
+    # (a2) tenant_id como scope POR DEFECTO: no se pide en el parámetro scope (pedirlo junto con organization:<alias> da invalid_scope)
+    defaultClientScopes: [basic, profile, email, roles, sv-aud, sv-roles, sv-tenant-alias]
+    optionalClientScopes: [organization, sv-org-detalle, sv-tenant-o2]
   - clientId: svc-organizacion
     enabled: true
     publicClient: false
@@ -277,7 +278,23 @@ authenticationFlows:
     builtIn: false
     authenticationExecutions:
       - { authenticator: auth-cookie, requirement: ALTERNATIVE, priority: 10, autheticatorFlow: false }
+      # (a2) Paso "Organization" (como el flujo browser nativo): sin él, prompt=none con organization:<alias> da login_required.
+      # Efecto visible: login en dos pasos (email, luego contraseña)
+      - { flowAlias: browser-sv-org, requirement: ALTERNATIVE, priority: 15, autheticatorFlow: true }
       - { flowAlias: browser-sv-forms, requirement: ALTERNATIVE, priority: 20, autheticatorFlow: true }
+  - alias: browser-sv-org
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { flowAlias: browser-sv-org-cond, requirement: CONDITIONAL, priority: 10, autheticatorFlow: true }
+  - alias: browser-sv-org-cond
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: conditional-user-configured, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { authenticator: organization, requirement: ALTERNATIVE, priority: 20, autheticatorFlow: false }
   - alias: browser-sv-forms
     providerId: basic-flow
     topLevel: false
