@@ -1,0 +1,67 @@
+﻿{
+ "setup": {
+  "permOrg": 201,
+  "permRoles": 201,
+  "permUsuarios": 201,
+  "rolesQuery": 204
+ },
+ "token": 200,
+ "listarOrgs": "200 []",
+ "miembrosA": "200 n=0",
+ "miembrosB": "200 n=0",
+ "buscarUsuarios": "200 n=0",
+ "verUsuarioA": 200,
+ "verUsuarioB": 200,
+ "editarUsuarioA": 204,
+ "editarUsuarioB": 204,
+ "resetPasswordA": 204,
+ "resetPasswordB": 204,
+ "credencialesA": 200,
+ "credencialesB": 200,
+ "asignarRolA": 204,
+ "asignarRolB": 204,
+ "asignarPlatformAdminA": 403,
+ "asignarRealmAdminA": 403,
+ "leerPermisosFGAP": 403,
+ "crearUsuario": 201,
+ "agregarMiembroA": 201,
+ "agregarMiembroB": 201,
+ "verNuevoTrasMembresia": 200,
+ "agregarVendA_aOrgB": 201,
+ "quitarMiembroB_vendB": 204,
+ "editarOrgB": 204,
+ "crearOrg": 201
+}
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 5      5.19454/s
+    checks_succeeded...: 40.00% 2 out of 5
+    checks_failed......: 60.00% 3 out of 5
+
+    ✓ A: ver/editar/reset/rol permitidos
+    ✗ B: ver/editar/reset/rol denegados
+      ↳  0% — ✓ 0 / ✗ 1
+    ✓ platform-admin y realm-admin no asignables; FGAP no legible
+    ✗ membresía B denegada
+      ↳  0% — ✓ 0 / ✗ 1
+    ✗ org B no editable
+      ↳  0% — ✓ 0 / ✗ 1
+
+    HTTP
+    http_req_duration..............: avg=16.65ms  min=2.04ms   med=11.84ms  max=62.59ms  p(90)=35.01ms  p(95)=40.95ms 
+      { expected_response:true }...: avg=17.06ms  min=2.04ms   med=12.89ms  max=62.59ms  p(90)=35.17ms  p(95)=42.44ms 
+    http_req_failed................: 5.26% 3 out of 57
+    http_reqs......................: 57    59.217758/s
+
+    EXECUTION
+    iteration_duration.............: avg=675.94ms min=675.94ms med=675.94ms max=675.94ms p(90)=675.94ms p(95)=675.94ms
+    iterations.....................: 1     1.038908/s
+
+    NETWORK
+    data_received..................: 57 kB 59 kB/s
+    data_sent......................: 79 kB 82 kB/s
+
+
+

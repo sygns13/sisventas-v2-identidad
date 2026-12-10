@@ -9,6 +9,7 @@ Identidad de la v2: Keycloak (realm `sisventas` + Organizations), configuración
 ## Comandos
 
 - `gitleaks detect` — escaneo de secretos.
+- Spike T2 (desde `spike/`): `powershell -ExecutionPolicy Bypass -File scripts\verificar.ps1` (a, b, c, e desde cero) y `scripts\carga.ps1 -Escenario <n> ...` (d). `docker compose run` siempre con `--no-deps`. Ver `spike/README.md`.
 - Pendiente: `task up:identidad` (T3), pruebas de integración (T4), `authz` (T6).
 
 ## Arquitectura
