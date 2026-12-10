@@ -1,0 +1,68 @@
+﻿{
+ "setup": {
+  "orgGroupsGet": 200,
+  "orgGroupCreate": 201,
+  "orgGroup": {
+   "id": "049bc1c0-e753-4aba-82b4-cda7472a5059",
+   "name": "mfa",
+   "parentId": "68ab6aa4-d01f-4696-b3d2-bb99ec19e3fb",
+   "path": "/mfa",
+   "subGroups": []
+  },
+  "orgGroupJoin": 204
+ },
+ "vendA": "token",
+ "adminB": "token",
+ "ownerA_sinOtp": "config-otp",
+ "adminA_sinOtp": "config-otp",
+ "plat_sinOtp": "config-otp",
+ "ownerA_config": "token",
+ "plat_config": "token",
+ "ownerA_relogin": "token, pasosOtp=1",
+ "plat_relogin": "token, pasosOtp=1",
+ "ownerA_otpIncorrecto": "error",
+ "vendB_config": "token",
+ "vendB_sinCodigo": "otp",
+ "vendB_relogin": "token, pasosOtp=1",
+ "toggleB": 204,
+ "adminB_trasActivar": "config-otp",
+ "admin2B_grupoOrg": "token"
+}
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 11      0.279277/s
+    checks_succeeded...: 100.00% 11 out of 11
+    checks_failed......: 0.00%   0 out of 11
+
+    ✓ vendedor A sin MFA → token
+    ✓ admin B (empresa sin MFA) → token
+    ✓ owner A sin TOTP → no hay token (config-otp)
+    ✓ admin A sin TOTP → config-otp
+    ✓ platform-admin sin TOTP → config-otp
+    ✓ owner A configura TOTP → token
+    ✓ owner A relogin: un solo OTP
+    ✓ platform-admin relogin: un solo OTP
+    ✓ OTP incorrecto → sin token
+    ✓ opcional: vendedor B con TOTP → se le pide
+    ✓ empresa B activa MFA → admin B exige TOTP
+
+    HTTP
+    http_req_duration..............: avg=14.64ms min=2.67ms med=9.64ms max=53.38ms p(90)=32.75ms p(95)=36.57ms
+      { expected_response:true }...: avg=14.64ms min=2.67ms med=9.64ms max=53.38ms p(90)=32.75ms p(95)=36.57ms
+    http_req_failed................: 0.00%  0 out of 91
+    http_reqs......................: 91     2.310384/s
+
+    EXECUTION
+    iteration_duration.............: avg=39.14s  min=39.14s med=39.14s max=39.14s  p(90)=39.14s  p(95)=39.14s 
+    iterations.....................: 1      0.025389/s
+    vus............................: 1      min=1       max=1
+    vus_max........................: 1      min=1       max=1
+
+    NETWORK
+    data_received..................: 354 kB 9.0 kB/s
+    data_sent......................: 104 kB 2.6 kB/s
+
+
+

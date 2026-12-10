@@ -1,0 +1,5 @@
+﻿2026-12-10T03:27:14.121Z ERROR 1 --- [           main] d.a.k.config.KeycloakConfigRunner        : Error during Keycloak import: Cannot update client 'admin-permissions' in realm 'sisventas': HTTP 403 Forbidden{"error":"HTTP 403 Forbidden"}
+de.adorsys.keycloak.config.exception.ImportProcessingException: Cannot update client 'admin-permissions' in realm 'sisventas': HTTP 403 Forbidden{"error":"HTTP 403 Forbidden"}
+tras importar realm-fgap: CLIENTES (ninguno)
+reimportar realm/: 2026-12-10T03:27:26.772Z  INFO 1 --- [           main] d.a.k.config.KeycloakConfigRunner        : keycloak-config-cli ran in 00:07.305.
+tras reimportar realm/: CLIENTES sisventas-api,sisventas-spa,svc-organizacion

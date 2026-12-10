@@ -1,0 +1,34 @@
+# (c) Prueba aislada: ¿keycloak-config-cli aplica permisos FGAP v2 (cliente admin-permissions) como código?
+# Se aplica aparte (no está en realm/) para no mezclar con el realm base. Ver RESULTADOS.md.
+realm: sisventas
+clients:
+  - clientId: admin-permissions
+    authorizationSettings:
+      allowRemoteResourceManagement: true
+      policyEnforcementMode: ENFORCING
+      decisionStrategy: UNANIMOUS
+      policies:
+        - name: pol-svc-organizacion
+          type: client
+          logic: POSITIVE
+          decisionStrategy: UNANIMOUS
+          config:
+            clients: '["svc-organizacion"]'
+        - name: perm-usuarios-todos
+          type: scope
+          logic: POSITIVE
+          decisionStrategy: UNANIMOUS
+          config:
+            defaultResourceType: Users
+            resources: '["Users"]'
+            scopes: '["view","manage","map-roles","reset-password","manage-group-membership"]'
+            applyPolicies: '["pol-svc-organizacion"]'
+        - name: perm-orgs-todas
+          type: scope
+          logic: POSITIVE
+          decisionStrategy: UNANIMOUS
+          config:
+            defaultResourceType: Organizations
+            resources: '["Organizations"]'
+            scopes: '["view","manage"]'
+            applyPolicies: '["pol-svc-organizacion"]'

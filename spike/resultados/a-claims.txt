@@ -1,0 +1,184 @@
+﻿time="2026-12-10T03:26:20Z" level=warning msg="Request Failed" error="Get "http://app.spike.test/cb?error=invalid_scope&error_description=Invalid+scopes%3A+openid+sv-tenant-alias+organization%3A01938f00-0000-7000-8000-00000000e00b&state=Yoq0uI4p9on4aCuU&iss=http%3A%2F%2Fkeycloak%3A8080%2Frealms%2Fsisventas": lookup app.spike.test on 127.0.0.11:53: no such host"
+{
+ "vend-a@a.test | openid sv-tenant-alias": {
+  "aud": [
+   "sisventas-api",
+   "account"
+  ],
+  "azp": "sisventas-spa",
+  "scope": "openid email profile",
+  "tenant_id": "01938f00-0000-7000-8000-00000000e00a",
+  "roles": [
+   "offline_access",
+   "uma_authorization",
+   "default-roles-sisventas",
+   "vendedor"
+  ],
+  "email": "vend-a@a.test"
+ },
+ "vend-a@a.test | openid sv-tenant-alias organization": {
+  "aud": [
+   "sisventas-api",
+   "account"
+  ],
+  "azp": "sisventas-spa",
+  "scope": "openid email organization profile",
+  "tenant_id": "01938f00-0000-7000-8000-00000000e00a",
+  "organization": [
+   "01938f00-0000-7000-8000-00000000e00a"
+  ],
+  "roles": [
+   "offline_access",
+   "uma_authorization",
+   "default-roles-sisventas",
+   "vendedor"
+  ],
+  "email": "vend-a@a.test"
+ },
+ "vend-a@a.test | openid sv-org-detalle": {
+  "aud": [
+   "sisventas-api",
+   "account"
+  ],
+  "azp": "sisventas-spa",
+  "scope": "openid email profile",
+  "org": {
+   "01938f00-0000-7000-8000-00000000e00a": {
+    "tenant_id": [
+     "01938f00-0000-7000-8000-00000000e00a"
+    ],
+    "ruc": [
+     "20100000001"
+    ],
+    "id": "94a138e8-2916-4157-af58-69c50da94903",
+    "mfa_requerido": [
+     "true"
+    ]
+   }
+  },
+  "roles": [
+   "offline_access",
+   "uma_authorization",
+   "default-roles-sisventas",
+   "vendedor"
+  ],
+  "email": "vend-a@a.test"
+ },
+ "vend-a@a.test | openid sv-tenant-o2": {
+  "aud": [
+   "sisventas-api",
+   "account"
+  ],
+  "azp": "sisventas-spa",
+  "scope": "openid email profile",
+  "tenant_id_o2": "01938f00-0000-7000-8000-00000000e00a",
+  "roles": [
+   "offline_access",
+   "uma_authorization",
+   "default-roles-sisventas",
+   "vendedor"
+  ],
+  "email": "vend-a@a.test"
+ },
+ "vend-a@a.test | openid organization": {
+  "aud": [
+   "sisventas-api",
+   "account"
+  ],
+  "azp": "sisventas-spa",
+  "scope": "openid email organization profile",
+  "organization": [
+   "01938f00-0000-7000-8000-00000000e00a"
+  ],
+  "roles": [
+   "offline_access",
+   "uma_authorization",
+   "default-roles-sisventas",
+   "vendedor"
+  ],
+  "email": "vend-a@a.test"
+ },
+ "multi@x.test | openid sv-tenant-alias": {
+  "aud": [
+   "sisventas-api",
+   "account"
+  ],
+  "azp": "sisventas-spa",
+  "scope": "openid email profile",
+  "roles": [
+   "offline_access",
+   "uma_authorization",
+   "default-roles-sisventas",
+   "vendedor"
+  ],
+  "email": "multi@x.test"
+ },
+ "multi@x.test | openid sv-tenant-alias organization:01938f00-0000-7000-8000-00000000e00b": {
+  "error": "error",
+  "status": 0
+ },
+ "multi@x.test | openid sv-tenant-alias organization": {
+  "aud": [
+   "sisventas-api",
+   "account"
+  ],
+  "azp": "sisventas-spa",
+  "scope": "openid email organization profile",
+  "roles": [
+   "offline_access",
+   "uma_authorization",
+   "default-roles-sisventas",
+   "vendedor"
+  ],
+  "email": "multi@x.test"
+ },
+ "plat@sv.test | openid sv-tenant-alias": {
+  "error": "config-otp",
+  "status": 200
+ },
+ "admin-b@b.test | openid sv-tenant-alias": {
+  "aud": [
+   "sisventas-api",
+   "account"
+  ],
+  "azp": "sisventas-spa",
+  "scope": "openid email profile",
+  "tenant_id": "01938f00-0000-7000-8000-00000000e00b",
+  "roles": [
+   "offline_access",
+   "uma_authorization",
+   "default-roles-sisventas",
+   "empresa-admin"
+  ],
+  "email": "admin-b@b.test"
+ }
+}
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 4       4.145146/s
+    checks_succeeded...: 100.00% 4 out of 4
+    checks_failed......: 0.00%   0 out of 4
+
+    ✓ O1 alias: vend-a → tenant_id = A (string)
+    ✓ O1 alias: admin-b → tenant_id = B
+    ✓ O2: vend-a → tenant_id_o2 = A
+    ✓ aud incluye sisventas-api
+
+    HTTP
+    http_req_duration..............: avg=31.86ms  min=0s       med=14.23ms  max=259.48ms p(90)=48.64ms  p(95)=70.62ms 
+      { expected_response:true }...: avg=33ms     min=3.96ms   med=14.79ms  max=259.48ms p(90)=50.28ms  p(95)=71.36ms 
+    http_req_failed................: 3.44%  1 out of 29
+    http_reqs......................: 29     30.05231/s
+
+    EXECUTION
+    iteration_duration.............: avg=964.84ms min=964.84ms med=964.84ms max=964.84ms p(90)=964.84ms p(95)=964.84ms
+    iterations.....................: 1      1.036287/s
+
+    NETWORK
+    data_received..................: 136 kB 141 kB/s
+    data_sent......................: 26 kB  27 kB/s
+
+
+

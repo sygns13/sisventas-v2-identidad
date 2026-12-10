@@ -1,0 +1,336 @@
+# Realm del spike 02-identidad T2 (keycloak-config-cli). Datos SINTÉTICOS. No es el realm de T3.
+# Secretos por sustitución de variables de entorno ($(env:...)), nunca versionados.
+realm: sisventas
+enabled: true
+organizationsEnabled: true
+adminPermissionsEnabled: true # (b) permisos finos de administración v2
+loginWithEmailAllowed: true
+duplicateEmailsAllowed: false
+registrationEmailAsUsername: true
+internationalizationEnabled: true
+supportedLocales: [es]
+defaultLocale: es
+accessTokenLifespan: 600
+ssoSessionIdleTimeout: 7200
+ssoSessionMaxLifespan: 43200
+revokeRefreshToken: true
+refreshTokenMaxReuse: 0
+bruteForceProtected: true
+browserFlow: browser-sv
+otpPolicyType: totp
+otpPolicyAlgorithm: HmacSHA1
+otpPolicyDigits: 6
+otpPolicyPeriod: 30
+
+roles:
+  realm:
+    - name: platform-admin
+  client:
+    sisventas-api:
+      - name: empresa-owner
+      - name: empresa-admin
+      - name: vendedor
+      - name: cajero
+      - name: almacenero
+      - name: reportes-lectura
+
+clients:
+  - clientId: sisventas-api
+    enabled: true
+    bearerOnly: true
+    publicClient: false
+    protocol: openid-connect
+  - clientId: sisventas-spa
+    enabled: true
+    publicClient: true
+    standardFlowEnabled: true
+    directAccessGrantsEnabled: false
+    redirectUris: ["http://app.spike.test/*"]
+    webOrigins: ["http://app.spike.test"]
+    attributes:
+      pkce.code.challenge.method: S256
+      post.logout.redirect.uris: "http://app.spike.test/*"
+    defaultClientScopes: [basic, profile, email, roles, sv-aud, sv-roles]
+    optionalClientScopes: [organization, sv-tenant-alias, sv-org-detalle, sv-tenant-o2]
+  - clientId: svc-organizacion
+    enabled: true
+    publicClient: false
+    standardFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: true
+    clientAuthenticatorType: client-secret
+    secret: $(env:SPIKE_SVC_SECRET)
+
+clientScopes:
+  - name: sv-aud
+    protocol: openid-connect
+    attributes: { include.in.token.scope: "false" }
+    protocolMappers:
+      - name: aud-sisventas-api
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.client.audience: sisventas-api
+          access.token.claim: "true"
+          id.token.claim: "false"
+  # Claim plano roles = roles del cliente sisventas-api + roles de realm (platform-admin). Se prueba si dos mappers fusionan el mismo claim
+  - name: sv-roles
+    protocol: openid-connect
+    attributes: { include.in.token.scope: "false" }
+    protocolMappers:
+      - name: roles-cliente
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-client-role-mapper
+        config:
+          usermodel.clientRoleMapping.clientId: sisventas-api
+          claim.name: roles
+          jsonType.label: String
+          multivalued: "true"
+          access.token.claim: "true"
+          id.token.claim: "false"
+          introspection.token.claim: "true"
+      - name: roles-realm
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-realm-role-mapper
+        config:
+          claim.name: roles
+          jsonType.label: String
+          multivalued: "true"
+          access.token.claim: "true"
+          id.token.claim: "false"
+          introspection.token.claim: "true"
+  # (a) Opción O1': alias de la organización = tenant_id (UUID), un solo valor, nombre de claim tenant_id
+  - name: sv-tenant-alias
+    protocol: openid-connect
+    attributes: { include.in.token.scope: "false" }
+    protocolMappers:
+      - name: tenant_id-desde-org
+        protocol: openid-connect
+        protocolMapper: oidc-organization-membership-mapper
+        config:
+          claim.name: tenant_id
+          jsonType.label: String
+          multivalued: "false"
+          addOrganizationAttributes: "false"
+          addOrganizationId: "false"
+          access.token.claim: "true"
+          id.token.claim: "false"
+          userinfo.token.claim: "false"
+          introspection.token.claim: "true"
+  # (a) Forma "detalle": id + atributos de la organización (lo que el design §2 llamaba "con id y atributos")
+  - name: sv-org-detalle
+    protocol: openid-connect
+    attributes: { include.in.token.scope: "false" }
+    protocolMappers:
+      - name: org-detalle
+        protocol: openid-connect
+        protocolMapper: oidc-organization-membership-mapper
+        config:
+          claim.name: org
+          jsonType.label: JSON
+          multivalued: "true"
+          addOrganizationAttributes: "true"
+          addOrganizationId: "true"
+          access.token.claim: "true"
+          id.token.claim: "false"
+          introspection.token.claim: "true"
+  # (a) Alternativa O2: atributo de usuario tenant_id
+  - name: sv-tenant-o2
+    protocol: openid-connect
+    attributes: { include.in.token.scope: "false" }
+    protocolMappers:
+      - name: tenant_id-desde-usuario
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-attribute-mapper
+        config:
+          user.attribute: tenant_id
+          claim.name: tenant_id_o2
+          jsonType.label: String
+          multivalued: "false"
+          access.token.claim: "true"
+          id.token.claim: "false"
+          introspection.token.claim: "true"
+
+# KC 26: perfil de usuario declarativo (componente). tenant_id (O2) y mfa_requerido: atributos gestionados, solo admin
+components:
+  org.keycloak.userprofile.UserProfileProvider:
+    - providerId: declarative-user-profile
+      subComponents: {}
+      config:
+        kc.user.profile.config:
+          - '{"attributes":[{"name":"username","displayName":"${username}","validations":{"length":{"min":3,"max":255},"username-prohibited-characters":{},"up-username-not-idn-homograph":{}},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"email","displayName":"${email}","validations":{"email":{},"length":{"max":255}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"firstName","displayName":"${firstName}","validations":{"length":{"max":255},"person-name-prohibited-characters":{}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"lastName","displayName":"${lastName}","validations":{"length":{"max":255},"person-name-prohibited-characters":{}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"tenant_id","displayName":"tenant_id","permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false},{"name":"mfa_requerido","displayName":"mfa_requerido","permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false}],"groups":[{"name":"user-metadata","displayHeader":"User metadata","displayDescription":"Attributes, which refer to user metadata"}]}'
+
+organizations:
+  - name: Empresa A SAC
+    alias: 01938f00-0000-7000-8000-00000000e00a
+    enabled: true
+    attributes:
+      tenant_id: ["01938f00-0000-7000-8000-00000000e00a"]
+      ruc: ["20100000001"]
+      mfa_requerido: ["true"]
+    members:
+      - username: owner-a@a.test
+      - username: admin-a@a.test
+      - username: vend-a@a.test
+      - username: multi@x.test
+  - name: Empresa B SAC
+    alias: 01938f00-0000-7000-8000-00000000e00b
+    enabled: true
+    attributes:
+      tenant_id: ["01938f00-0000-7000-8000-00000000e00b"]
+      ruc: ["20100000002"]
+      mfa_requerido: ["false"]
+    members:
+      - username: admin-b@b.test
+      - username: vend-b@b.test
+      - username: multi@x.test
+
+users:
+  - username: owner-a@a.test
+    email: owner-a@a.test
+    firstName: Owner
+    lastName: A
+    enabled: true
+    emailVerified: true
+    attributes: { tenant_id: ["01938f00-0000-7000-8000-00000000e00a"], mfa_requerido: ["true"] }
+    credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD), temporary: false }]
+    clientRoles: { sisventas-api: [empresa-owner] }
+  - username: admin-a@a.test
+    email: admin-a@a.test
+    firstName: Admin
+    lastName: A
+    enabled: true
+    emailVerified: true
+    attributes: { tenant_id: ["01938f00-0000-7000-8000-00000000e00a"], mfa_requerido: ["true"] }
+    credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD), temporary: false }]
+    clientRoles: { sisventas-api: [empresa-admin] }
+  - username: vend-a@a.test
+    email: vend-a@a.test
+    firstName: Vendedor
+    lastName: A
+    enabled: true
+    emailVerified: true
+    attributes: { tenant_id: ["01938f00-0000-7000-8000-00000000e00a"] }
+    credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD), temporary: false }]
+    clientRoles: { sisventas-api: [vendedor] }
+  - username: admin-b@b.test
+    email: admin-b@b.test
+    firstName: Admin
+    lastName: B
+    enabled: true
+    emailVerified: true
+    attributes: { tenant_id: ["01938f00-0000-7000-8000-00000000e00b"], mfa_requerido: ["false"] }
+    credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD), temporary: false }]
+    clientRoles: { sisventas-api: [empresa-admin] }
+  - username: vend-b@b.test
+    email: vend-b@b.test
+    firstName: Vendedor
+    lastName: B
+    enabled: true
+    emailVerified: true
+    attributes: { tenant_id: ["01938f00-0000-7000-8000-00000000e00b"] }
+    credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD), temporary: false }]
+    clientRoles: { sisventas-api: [vendedor] }
+  - username: multi@x.test
+    email: multi@x.test
+    firstName: Multi
+    lastName: Empresa
+    enabled: true
+    emailVerified: true
+    credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD), temporary: false }]
+    clientRoles: { sisventas-api: [vendedor] }
+  - username: plat@sv.test
+    email: plat@sv.test
+    firstName: Plataforma
+    lastName: Admin
+    enabled: true
+    emailVerified: true
+    credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD), temporary: false }]
+    realmRoles: [platform-admin]
+  # Usuarios de carga (d): 20, vendedores de A
+  - { username: carga01@a.test, email: carga01@a.test, firstName: C, lastName: "01", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga02@a.test, email: carga02@a.test, firstName: C, lastName: "02", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga03@a.test, email: carga03@a.test, firstName: C, lastName: "03", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga04@a.test, email: carga04@a.test, firstName: C, lastName: "04", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga05@a.test, email: carga05@a.test, firstName: C, lastName: "05", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga06@a.test, email: carga06@a.test, firstName: C, lastName: "06", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga07@a.test, email: carga07@a.test, firstName: C, lastName: "07", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga08@a.test, email: carga08@a.test, firstName: C, lastName: "08", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga09@a.test, email: carga09@a.test, firstName: C, lastName: "09", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga10@a.test, email: carga10@a.test, firstName: C, lastName: "10", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga11@a.test, email: carga11@a.test, firstName: C, lastName: "11", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga12@a.test, email: carga12@a.test, firstName: C, lastName: "12", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga13@a.test, email: carga13@a.test, firstName: C, lastName: "13", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga14@a.test, email: carga14@a.test, firstName: C, lastName: "14", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga15@a.test, email: carga15@a.test, firstName: C, lastName: "15", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga16@a.test, email: carga16@a.test, firstName: C, lastName: "16", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga17@a.test, email: carga17@a.test, firstName: C, lastName: "17", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga18@a.test, email: carga18@a.test, firstName: C, lastName: "18", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga19@a.test, email: carga19@a.test, firstName: C, lastName: "19", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+  - { username: carga20@a.test, email: carga20@a.test, firstName: C, lastName: "20", enabled: true, emailVerified: true, credentials: [{ type: password, value: $(env:SPIKE_USER_PASSWORD) }], clientRoles: { sisventas-api: [vendedor] } }
+
+# (e) Flujo de navegador con MFA TOTP condicional (H-IDN-09)
+authenticationFlows:
+  - alias: browser-sv
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: auth-cookie, requirement: ALTERNATIVE, priority: 10, autheticatorFlow: false }
+      - { flowAlias: browser-sv-forms, requirement: ALTERNATIVE, priority: 20, autheticatorFlow: true }
+  - alias: browser-sv-forms
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: auth-username-password-form, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { flowAlias: mfa-plataforma, requirement: CONDITIONAL, priority: 20, autheticatorFlow: true }
+      - { flowAlias: mfa-owner, requirement: CONDITIONAL, priority: 30, autheticatorFlow: true }
+      - { flowAlias: mfa-admin, requirement: CONDITIONAL, priority: 40, autheticatorFlow: true }
+      - { flowAlias: mfa-opcional, requirement: CONDITIONAL, priority: 50, autheticatorFlow: true }
+  # platform-admin: siempre
+  - alias: mfa-plataforma
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: conditional-user-role, authenticatorConfig: cond-platform-admin, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { authenticator: auth-otp-form, requirement: REQUIRED, priority: 20, autheticatorFlow: false }
+  # empresa-owner con MFA activado en la empresa
+  - alias: mfa-owner
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: conditional-user-role, authenticatorConfig: cond-owner, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { authenticator: conditional-user-attribute, authenticatorConfig: cond-mfa-empresa, requirement: REQUIRED, priority: 20, autheticatorFlow: false }
+      - { authenticator: conditional-credential, authenticatorConfig: cond-sin-otp-aun, requirement: REQUIRED, priority: 30, autheticatorFlow: false }
+      - { authenticator: auth-otp-form, requirement: REQUIRED, priority: 40, autheticatorFlow: false }
+  - alias: mfa-admin
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: conditional-user-role, authenticatorConfig: cond-admin, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { authenticator: conditional-user-attribute, authenticatorConfig: cond-mfa-empresa-2, requirement: REQUIRED, priority: 20, autheticatorFlow: false }
+      - { authenticator: conditional-credential, authenticatorConfig: cond-sin-otp-aun-2, requirement: REQUIRED, priority: 30, autheticatorFlow: false }
+      - { authenticator: auth-otp-form, requirement: REQUIRED, priority: 40, autheticatorFlow: false }
+  # resto: TOTP ofrecido; se pide solo si el usuario lo configuró y aún no lo usó en este login
+  - alias: mfa-opcional
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: conditional-user-configured, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { authenticator: conditional-credential, authenticatorConfig: cond-sin-otp-aun-3, requirement: REQUIRED, priority: 20, autheticatorFlow: false }
+      - { authenticator: auth-otp-form, requirement: REQUIRED, priority: 30, autheticatorFlow: false }
+
+authenticatorConfig:
+  - { alias: cond-platform-admin, config: { condUserRole: platform-admin, negate: "false" } }
+  - { alias: cond-owner, config: { condUserRole: sisventas-api.empresa-owner, negate: "false" } }
+  - { alias: cond-admin, config: { condUserRole: sisventas-api.empresa-admin, negate: "false" } }
+  - { alias: cond-mfa-empresa, config: { attribute_name: mfa_requerido, attribute_expected_value: "true", include_group_attributes: "true", not: "false", regex: "false" } }
+  - { alias: cond-mfa-empresa-2, config: { attribute_name: mfa_requerido, attribute_expected_value: "true", include_group_attributes: "true", not: "false", regex: "false" } }
+  - { alias: cond-sin-otp-aun, config: { credentials: otp, included: "false" } }
+  - { alias: cond-sin-otp-aun-2, config: { credentials: otp, included: "false" } }
+  - { alias: cond-sin-otp-aun-3, config: { credentials: otp, included: "false" } }

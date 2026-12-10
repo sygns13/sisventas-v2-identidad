@@ -1,0 +1,52 @@
+### defecto
+reposo-defecto: muestras=9 mem MiB min=793 media=794 max=794 | cpu % media=0.5 max=0.7
+carga20-defecto-frio: muestras=19 mem MiB min=1,083 media=1,363 max=1,520 | cpu % media=81.2 max=192.7
+✓ login → token
+{ paso:password }............: avg=33.19ms min=18.66ms med=23.44ms max=841.82ms p(90)=28.84ms p(95)=32.03ms
+dropped_iterations.............: 1      0.008334/s
+carga20-defecto-caliente: muestras=19 mem MiB min=1,520 media=1,532 max=1,537 | cpu % media=53.5 max=70.6
+✓ login → token
+{ paso:password }............: avg=22.16ms min=18.33ms med=21.76ms max=47.33ms p(90)=25.06ms p(95)=26.3ms
+dropped_iterations.............: 0      0/s
+postcarga-defecto: muestras=4 mem MiB min=1,537 media=1,537 max=1,537 | cpu % media=1.2 max=3.4
+OOMKilled=false Estado=running
+### xmx512
+reposo-xmx512: muestras=9 mem MiB min=654 media=658 max=664 | cpu % media=0.5 max=1.0
+carga20-xmx512-frio: muestras=19 mem MiB min=1,014 media=1,100 max=1,155 | cpu % media=114.2 max=627.7
+✓ login → token
+{ paso:password }............: avg=40.41ms min=21.71ms med=26.61ms max=971.04ms p(90)=33.66ms p(95)=38.59ms
+dropped_iterations.............: 6      0.049988/s
+carga20-xmx512-caliente: muestras=19 mem MiB min=1,147 media=1,165 max=1,174 | cpu % media=61.0 max=83.7
+✓ login → token
+{ paso:password }............: avg=25.07ms min=20.57ms med=24.59ms max=51.31ms p(90)=28.39ms p(95)=29.61ms
+dropped_iterations.............: 0      0/s
+postcarga-xmx512: muestras=4 mem MiB min=1,172 media=1,172 max=1,173 | cpu % media=0.4 max=0.4
+OOMKilled=false Estado=running
+### vps-1536
+reposo-vps-1536: muestras=10 mem MiB min=654 media=654 max=655 | cpu % media=1.0 max=3.0
+carga20-vps-1536-frio: muestras=19 mem MiB min=699 media=1,049 max=1,119 | cpu % media=131.2 max=197.6
+✓ login → token
+{ paso:password }............: avg=916.91ms min=24.95ms med=31.94ms max=11.99s p(90)=2.98s p(95)=6.5s
+dropped_iterations.............: 298    2.483432/s
+carga20-vps-1536-caliente: muestras=19 mem MiB min=1,117 media=1,124 max=1,131 | cpu % media=78.8 max=163.4
+✓ login → token
+{ paso:password }............: avg=28.69ms min=23.65ms med=27.97ms max=129.44ms p(90)=32.08ms p(95)=33.65ms
+dropped_iterations.............: 0      0/s
+postcarga-vps-1536: muestras=4 mem MiB min=1,130 media=1,130 max=1,130 | cpu % media=0.1 max=0.1
+OOMKilled=false Estado=running
+### vps-1024
+reposo-vps-1024: muestras=10 mem MiB min=649 media=649 max=650 | cpu % media=1.0 max=2.9
+carga20-vps-1024-frio: muestras=23 mem MiB min=0 media=235 max=1,017 | cpu % media=52.8 max=214.6
+893 FALLA error|0|
+✗ login → token
+↳  33% — ✓ 451 / ✗ 893
+{ paso:password }............: avg=4.72s  min=189.33ms med=3.2s     max=13.6s p(90)=10.78s p(95)=11.59s
+dropped_iterations.............: 1056   7.364242/s
+carga20-vps-1024-caliente: muestras=24 mem MiB min=0 media=0 max=0 | cpu % media=0.0 max=0.0
+2341 FALLA error|0|
+✗ login → token
+↳  0% — ✓ 0 / ✗ 2341
+{ paso:password }...: avg=0s    min=0s      med=0s    max=0s    p(90)=0s    p(95)=0s
+dropped_iterations....: 59      0.47848/s
+postcarga-vps-1024: muestras=4 mem MiB min=0 media=0 max=0 | cpu % media=0.0 max=0.0
+OOMKilled=true Estado=exited
