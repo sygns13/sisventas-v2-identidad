@@ -1,10 +1,10 @@
-// (a) claim tenant_id: compara las variantes de mapper con tokens reales (flujo de navegador + PKCE).
-// Uso: docker compose run --rm k6 run --quiet /scripts/a-claims.js
+// (a) Claims del token. Desde a2 (R54): claim estructurado "tenant" = {"<tenant_id>": {resource_access: {sisventas-api: {roles}}, groups}}
+// con UNA sola empresa (la única del usuario o la elegida con organization:<alias>); "roles" = solo roles de realm.
+// Requiere k6/semilla-grupos.js. Uso: docker compose run --rm --no-deps k6 run --quiet /scripts/a-claims.js
 import { check } from 'k6';
-import { login, jwtPayload, PASS } from './lib.js';
+import { login, jwtPayload, leerTenant as leer, PASS } from './lib.js';
 
 export const options = { iterations: 1, vus: 1 };
-
 const A = '01938f00-0000-7000-8000-00000000e00a';
 const B = '01938f00-0000-7000-8000-00000000e00b';
 
@@ -12,35 +12,27 @@ function claims(user, scope) {
   const r = login(user, PASS, scope);
   if (r.estado !== 'token') return { error: r.estado, status: r.res && r.res.status };
   const p = jwtPayload(r.tokens.access_token);
-  const keep = ['aud', 'azp', 'scope', 'tenant_id', 'tenant_id_o2', 'org', 'organization', 'roles', 'email'];
-  const o = {};
-  keep.forEach((k) => { if (p[k] !== undefined) o[k] = p[k]; });
-  return o;
+  return Object.assign({ tenant: p.tenant }, leer(p));
 }
 
 export default function () {
   const casos = [
-    ['vend-a@a.test', 'openid sv-tenant-alias'],
-    ['vend-a@a.test', 'openid sv-tenant-alias organization'],
-    ['vend-a@a.test', 'openid sv-org-detalle'],
+    ['vend-a@a.test', 'openid'],
+    ['owner-a@a.test', 'openid'], // exige TOTP (e): aquí solo se informa el estado
+    ['admin-b@b.test', 'openid'],
+    ['multi@x.test', 'openid'],
     ['vend-a@a.test', 'openid sv-tenant-o2'],
-    ['vend-a@a.test', 'openid organization'],
-    ['multi@x.test', 'openid sv-tenant-alias'],
-    ['multi@x.test', `openid sv-tenant-alias organization:${B}`],
-    ['multi@x.test', 'openid sv-tenant-alias organization'],
-    ['plat@sv.test', 'openid sv-tenant-alias'],
-    ['admin-b@b.test', 'openid sv-tenant-alias'],
   ];
   const out = {};
-  for (const [u, s] of casos) {
-    // plat@ exige TOTP (e): aquí solo interesa que no tenga tenant; se informa el estado
-    out[`${u} | ${s}`] = claims(u, s);
-  }
+  for (const [u, s] of casos) out[`${u} | ${s}`] = claims(u, s);
   console.log(JSON.stringify(out, null, 1));
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   check(out, {
-    'O1 alias: vend-a → tenant_id = A (string)': (o) => o['vend-a@a.test | openid sv-tenant-alias'].tenant_id === A,
-    'O1 alias: admin-b → tenant_id = B': (o) => o['admin-b@b.test | openid sv-tenant-alias'].tenant_id === B,
-    'O2: vend-a → tenant_id_o2 = A': (o) => o['vend-a@a.test | openid sv-tenant-o2'].tenant_id_o2 === A,
-    'aud incluye sisventas-api': (o) => [].concat(o['vend-a@a.test | openid sv-tenant-alias'].aud).includes('sisventas-api'),
+    'vend-a → tenant A con roles [vendedor]': (o) => o['vend-a@a.test | openid'].tenant_id === A && eq(o['vend-a@a.test | openid'].rolesEmpresa, ['vendedor']),
+    'admin-b → tenant B con roles [empresa-admin]': (o) => o['admin-b@b.test | openid'].tenant_id === B && eq(o['admin-b@b.test | openid'].rolesEmpresa, ['empresa-admin']),
+    'multi (2 empresas) → tenant vacío hasta elegir': (o) => o['multi@x.test | openid'].claves === 0,
+    'roles (realm) sin roles de empresa': (o) => !o['vend-a@a.test | openid'].rolesRealm.includes('vendedor'),
+    'O2 (plan B): vend-a → tenant_id_o2 = A': (o) => o['vend-a@a.test | openid sv-tenant-o2'].tenant_id_o2 === A,
+    'aud incluye sisventas-api': (o) => o['vend-a@a.test | openid'].aud.includes('sisventas-api'),
   });
 }

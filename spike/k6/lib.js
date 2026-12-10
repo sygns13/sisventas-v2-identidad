@@ -128,3 +128,11 @@ export function adminToken() {
   });
   return r.json('access_token');
 }
+
+// Lo que haría libs-go/auth: tenant_id = la única clave de "tenant"; roles de empresa = tenant[tid].resource_access.sisventas-api.roles
+export function leerTenant(p) {
+  const ks = Object.keys(p.tenant || {});
+  const tid = ks.length === 1 ? ks[0] : null;
+  const ra = tid ? ((p.tenant[tid].resource_access || {})['sisventas-api'] || {}).roles || [] : [];
+  return { claves: ks.length, tenant_id: tid, rolesEmpresa: ra, rolesRealm: p.roles || [], aud: [].concat(p.aud || []), tenant_id_o2: p.tenant_id_o2 };
+}

@@ -1,0 +1,63 @@
+﻿{
+ "unaEmpresa_login": "A",
+ "unaEmpresa_empresas": [
+  "Empresa A SAC=A"
+ ],
+ "unaEmpresa_pideOtraEmpresa": "error-oidc:login_required",
+ "dosEmpresas_login": "ninguno",
+ "dosEmpresas_empresas": [
+  "Empresa A SAC=A",
+  "Empresa B SAC=B"
+ ],
+ "dosEmpresas_comodinAntesDeElegir": "ninguno, claves=2",
+ "dosEmpresas_eligeB": "B",
+ "dosEmpresas_eligeB_roles": "vendedor",
+ "dosEmpresas_eligeB_refresh": "B",
+ "dosEmpresas_cambiaA": "A",
+ "dosEmpresas_cambiaA_roles": "empresa-admin",
+ "dosEmpresas_cambiaA_refresh": "A",
+ "dosEmpresas_refreshB_trasCambiarA": "A",
+ "dosEmpresas_comodinTrasElegir": "A",
+ "dosEmpresas_scopeOrganizationSinAlias": "error-oidc:login_required",
+ "dosEmpresas_sinAliasTrasElegir": "A",
+ "dosEmpresas_otraSesion": "ninguno",
+ "dosEmpresas_A_rolQuitado_refresh": "A:[]"
+}
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 13      26.702/s
+    checks_succeeded...: 100.00% 13 out of 13
+    checks_failed......: 0.00%   0 out of 13
+
+    ✓ una empresa: tenant_id directo
+    ✓ una empresa: Account API lista 1
+    ✓ no miembro: organization:<otra> denegado
+    ✓ dos empresas: login sin tenant_id
+    ✓ dos empresas: Account API lista 2 con nombre
+    ✓ elige B sin contraseña → tenant B; refresh conserva B
+    ✓ roles por empresa: B → vendedor, A → empresa-admin
+    ✓ rol quitado en KC → el refresh ya no lo trae
+    ✓ cambia a A sin contraseña → tenant A; refresh conserva A
+    ✓ organization:* → nunca UNA empresa (0 o 2 claves: libs-go rechaza)
+    ✓ tras elegir: sin alias → última empresa elegida (A)
+    ✓ refresh de B tras elegir A → A (empresa activa de la sesión)
+    ✓ otra sesión: sin empresa hasta elegir
+
+    HTTP
+    http_req_duration..............: avg=11.88ms  min=3.42ms   med=9.29ms   max=44.59ms  p(90)=23.12ms  p(95)=30.69ms 
+      { expected_response:true }...: avg=11.88ms  min=3.42ms   med=9.29ms   max=44.59ms  p(90)=23.12ms  p(95)=30.69ms 
+    http_req_failed................: 0.00%  0 out of 40
+    http_reqs......................: 40     82.159999/s
+
+    EXECUTION
+    iteration_duration.............: avg=486.74ms min=486.74ms med=486.74ms max=486.74ms p(90)=486.74ms p(95)=486.74ms
+    iterations.....................: 1      2.054/s
+
+    NETWORK
+    data_received..................: 130 kB 267 kB/s
+    data_sent......................: 42 kB  87 kB/s
+
+
+

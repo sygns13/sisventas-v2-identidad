@@ -1,4 +1,4 @@
-﻿# Spike 02-identidad T2: corre desde cero las verificaciones (a), (b), (c) y (e) y guarda la salida en resultados/.
+﻿# Spike 02-identidad T2: corre desde cero las verificaciones (a), (a2), (b), (c) y (e) y guarda la salida en resultados/.
 # Requiere Docker. Uso: powershell -ExecutionPolicy Bypass -File scripts\verificar.ps1 [-SinReset]
 param([switch]$SinReset)
 $ErrorActionPreference = 'Continue' # PS 5.1: el stderr de docker con 2>&1 no debe abortar
@@ -41,8 +41,14 @@ foreach ($i in 1..3) {
 }
 Save-Out 'c-idempotencia.txt' $c
 
-Write-Host '== (a) claim tenant_id'
+Write-Host '== Semilla: grupos de organización con roles de empresa (a2; config-cli no los importa)'
+Save-Out 'semilla-grupos.txt' (Invoke-K6 'semilla-grupos.js')
+
+Write-Host '== (a) claims tenant / roles'
 Save-Out 'a-claims.txt' (Invoke-K6 'a-claims.js')
+
+Write-Host '== (a2) selección de empresa en el SPA tras el login'
+Save-Out 'a2-seleccion.txt' (Invoke-K6 'a2-seleccion.js')
 
 Write-Host '== (e) MFA condicional'
 Save-Out 'e-mfa.txt' (Invoke-K6 'e-mfa.js')
@@ -54,6 +60,9 @@ foreach ($m in 'grupo-org', 'usuario', 'todos') {
     Save-Out "b-fgap-$m.txt" (Invoke-K6 'b-fgap.js' @('-e', "MODO=$m", '-e', "GRUPO_ORG_A=$grupo"))
 }
 
+Write-Host '== (a2) svc-organizacion gestiona grupos de organización (con los permisos del modo todos)'
+Save-Out 'a2-svc-grupos.txt' (Invoke-K6 'a2-svc-grupos.js')
+
 Write-Host '== (c) FGAP v2 por config-cli'
 $fg = Invoke-Dc @('run', '--rm', '--no-deps', '-v', "$spike\realm-fgap:/config:ro", 'config-cli') | Select-String 'ran in|ERROR' | Select-Object -First 2
 # Hallazgo: con estado remoto (valor por defecto), importar un archivo parcial BORRA los clientes que gestionaba la importación anterior.
@@ -62,5 +71,7 @@ $fg += "tras importar realm-fgap: $cl"
 $fg += "reimportar realm/: " + ((Invoke-Dc @('run', '--rm', '--no-deps', 'config-cli') | Select-String 'ran in|ERROR') -join ' ')
 $cl = Invoke-K6 'c-snapshot.js' @('-e', 'CLIENTES=1') | Select-String 'CLIENTES' | ForEach-Object { $_ -replace '.*(CLIENTES[^"]*).*', '$1' }
 $fg += "tras reimportar realm/: $cl"
+# Hallazgo a2: al recrearse sisventas-api sus roles cambian de id y los grupos de organización pierden sus roles → volver a sembrar
+$fg += "semilla tras reimportar: " + ((Invoke-K6 'semilla-grupos.js' | Select-String 'SEMILLA') -replace '.*(SEMILLA[^"]*).*', '$1')
 Save-Out 'c-fgap-config-cli.txt' $fg
 Write-Host 'Listo.'

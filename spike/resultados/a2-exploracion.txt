@@ -37,3 +37,15 @@ A = 01938f00-...-e00a, B = 01938f00-...-e00b. multi@x.test es miembro de A y B. 
    Mapper de grupos en OTRO scope por defecto (sv-org-roles, con su propio mapper de membresía "org"):
      igual que arriba: se anida en "tenant_id" (no en "org") y vend-a pasa a "tenant_id": {"A": {"groups": []}}
    → En 26.8.2 no conviven un tenant_id plano y roles por empresa: los roles por empresa obligan a un claim estructurado.
+
+5) Configuración final (usuario eligió roles por empresa, R54, y login en dos pasos, R55)  [realm/ + k6/semilla-grupos.js]
+   Scope nativo organization SIN mappers → organization:<alias> = invalid_scope (KC exige un mapper de membresía en ese scope)
+   Scope nativo organization con su mapper original (claim organization) + sv-tenant por defecto →
+     al pedir organization:B, los roles se anidan en "organization" y "tenant" desaparece
+   Scope nativo organization con mapper de membresía claim.name=tenant (igual que sv-tenant) → tenant={B:{roles B}} ✔
+   Refresh de un token de B después de elegir A → tenant A (scope del token sigue diciendo organization:B): empresa activa = de la sesión
+   organization:* → tenant con 0 o 2 claves (según estado), nunca 1
+   MFA: owner-g con rol empresa-owner SOLO por grupo de org y mfa_requerido=true; con condición por rol → token SIN OTP
+     (roles efectivos del usuario vía API = []) → MFA de empresa solo por atributo
+   config-cli con organizations[].groups → ignorado (no crea el grupo, sin error)
+   Ver RESULTADOS.md §(a2) y resultados/a2-seleccion.txt, a2-svc-grupos.txt, e-mfa.txt.

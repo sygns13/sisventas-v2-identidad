@@ -1,4 +1,5 @@
-// (e) MFA TOTP condicionado por rol y por un indicador de la empresa (H-IDN-09), con el flujo browser-sv del realm.
+// (e) MFA TOTP (H-IDN-09) con el flujo browser-sv del realm. Desde a2 (R54): platform-admin por rol de realm; MFA de empresa
+// SOLO por el atributo mfa_requerido (los roles de empresa vienen de grupos de organización: conditional-user-role no los ve).
 // Idempotente: el setup borra las credenciales OTP y restablece los indicadores antes de probar.
 // Uso: docker compose run --rm k6 run --quiet /scripts/e-mfa.js
 import http from 'k6/http';
@@ -7,7 +8,6 @@ import { login, adminToken, PASS, KC } from './lib.js';
 
 export const options = { iterations: 1, vus: 1 };
 const ADM = `${KC}/admin/realms/sisventas`;
-const B = '01938f00-0000-7000-8000-00000000e00b';
 
 function h(t) { return { headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' } }; }
 function userId(t, u) { return http.get(`${ADM}/users?exact=true&username=${encodeURIComponent(u)}`, h(t)).json()[0].id; }
@@ -23,10 +23,6 @@ function setAttr(t, id, attrs) {
 // Espera al siguiente periodo TOTP: KC rechaza reusar un código ya usado (anti-replay)
 function siguientePeriodo() { sleep(30 - ((Date.now() / 1000) % 30) + 1); }
 
-function orgId(t, alias) {
-  return http.get(`${ADM}/organizations?max=100`, h(t)).json().find((o) => o.alias === alias).id; // search no filtra por alias
-}
-
 export function setup() {
   const t = adminToken();
   const r = {};
@@ -34,43 +30,17 @@ export function setup() {
     const id = userId(t, u); borrarOtp(t, id); r[u] = id;
   }
   setAttr(t, r['admin-b@b.test'], { mfa_requerido: ['false'] });
-  // Variante grupos de organización: admin2-b sin atributo propio, miembro de un grupo de la org B con mfa_requerido=true
-  const ob = orgId(t, B);
-  let a2 = http.get(`${ADM}/users?exact=true&username=admin2-b@b.test`, h(t)).json();
-  if (a2.length === 0) {
-    http.post(`${ADM}/users`, JSON.stringify({ username: 'admin2-b@b.test', email: 'admin2-b@b.test', firstName: 'Admin2', lastName: 'B',
-      enabled: true, emailVerified: true, credentials: [{ type: 'password', value: PASS, temporary: false }] }), h(t));
-    a2 = http.get(`${ADM}/users?exact=true&username=admin2-b@b.test`, h(t)).json();
-  }
-  const a2id = a2[0].id; borrarOtp(t, a2id);
-  http.post(`${ADM}/organizations/${ob}/members`, JSON.stringify(a2id), h(t));
-  const api = http.get(`${ADM}/clients?clientId=sisventas-api`, h(t)).json()[0].id;
-  const rol = http.get(`${ADM}/clients/${api}/roles/empresa-admin`, h(t)).json();
-  http.post(`${ADM}/users/${a2id}/role-mappings/clients/${api}`, JSON.stringify([rol]), h(t));
-  let grupos = http.get(`${ADM}/organizations/${ob}/groups`, h(t));
-  r.orgGroupsGet = grupos.status;
-  let g = grupos.status === 200 ? grupos.json().find((x) => x.name === 'mfa') : null;
-  if (grupos.status === 200 && !g) {
-    const c = http.post(`${ADM}/organizations/${ob}/groups`, JSON.stringify({ name: 'mfa', attributes: { mfa_requerido: ['true'] } }), h(t));
-    r.orgGroupCreate = c.status;
-    g = http.get(`${ADM}/organizations/${ob}/groups`, h(t)).json().find((x) => x.name === 'mfa');
-  }
-  if (g) {
-    r.orgGroup = g;
-    r.orgGroupJoin = http.put(`${ADM}/organizations/${ob}/groups/${g.id}/members/${a2id}`, null, h(t)).status;
-    if (r.orgGroupJoin >= 400) r.orgGroupJoinAlt = http.put(`${ADM}/users/${a2id}/groups/${g.id}`, null, h(t)).status;
-  }
   return r;
 }
 
 export default function (ids) {
-  const out = { setup: { orgGroupsGet: ids.orgGroupsGet, orgGroupCreate: ids.orgGroupCreate, orgGroup: ids.orgGroup, orgGroupJoin: ids.orgGroupJoin, orgGroupJoinAlt: ids.orgGroupJoinAlt } };
+  const out = {};
   const t = adminToken();
 
   // 1. Sin MFA: vendedor de A (empresa con MFA) y admin de B (empresa sin MFA) → token directo
   out.vendA = login('vend-a@a.test', PASS).estado;
   out.adminB = login('admin-b@b.test', PASS).estado;
-  // 2. Con MFA: owner/admin de A y platform-admin → exige configurar TOTP; no hay token sin TOTP
+  // 2. Con MFA: owner/admin de A (rol solo por grupo de org + mfa_requerido=true) y platform-admin → exige configurar TOTP
   out.ownerA_sinOtp = login('owner-a@a.test', PASS).estado;
   out.adminA_sinOtp = login('admin-a@a.test', PASS).estado;
   out.plat_sinOtp = login('plat@sv.test', PASS).estado;
@@ -99,8 +69,6 @@ export default function (ids) {
   // 5. La empresa B activa MFA: Organización (svc-organizacion) marca a sus owner/admin → el siguiente login lo exige
   out.toggleB = setAttr(t, userId(t, 'admin-b@b.test'), { mfa_requerido: ['true'] });
   out.adminB_trasActivar = login('admin-b@b.test', PASS).estado;
-  // 6. Variante: indicador en un grupo de la organización (include_group_attributes)
-  out.admin2B_grupoOrg = login('admin2-b@b.test', PASS).estado;
 
   console.log(JSON.stringify(out, null, 1));
   check(out, {

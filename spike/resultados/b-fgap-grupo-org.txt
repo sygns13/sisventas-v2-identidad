@@ -36,7 +36,7 @@
 
   █ TOTAL RESULTS 
 
-    checks_total.......: 5      7.156691/s
+    checks_total.......: 5      10.907116/s
     checks_succeeded...: 80.00% 4 out of 5
     checks_failed......: 20.00% 1 out of 5
 
@@ -48,18 +48,18 @@
     ✓ org B no editable
 
     HTTP
-    http_req_duration..............: avg=14ms     min=1.92ms   med=7.53ms   max=88.69ms  p(90)=37.72ms  p(95)=46.81ms 
-      { expected_response:true }...: avg=16.48ms  min=1.92ms   med=6.53ms   max=88.69ms  p(90)=45.5ms   p(95)=53.59ms 
+    http_req_duration..............: avg=9.15ms   min=1.11ms   med=5.02ms   max=68.78ms  p(90)=24.02ms  p(95)=32.4ms  
+      { expected_response:true }...: avg=11.46ms  min=1.11ms   med=3.81ms   max=68.78ms  p(90)=28.85ms  p(95)=38.11ms 
     http_req_failed................: 38.77% 19 out of 49
-    http_reqs......................: 49     70.135574/s
+    http_reqs......................: 49     106.889734/s
 
     EXECUTION
-    iteration_duration.............: avg=414.84ms min=414.84ms med=414.84ms max=414.84ms p(90)=414.84ms p(95)=414.84ms
-    iterations.....................: 1      1.431338/s
+    iteration_duration.............: avg=268.38ms min=268.38ms med=268.38ms max=268.38ms p(90)=268.38ms p(95)=268.38ms
+    iterations.....................: 1      2.181423/s
 
     NETWORK
-    data_received..................: 52 kB  74 kB/s
-    data_sent......................: 67 kB  96 kB/s
+    data_received..................: 51 kB  111 kB/s
+    data_sent......................: 67 kB  146 kB/s
 
 
 
