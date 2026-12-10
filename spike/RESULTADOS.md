@@ -2,7 +2,8 @@
 
 > Fecha: 2026-12-09/10 · Keycloak **26.8.2** (`quay.io/keycloak/keycloak:26.8.2`, última estable, publicada 2026-11-05) · keycloak-config-cli **6.6.0** (`6.6.0-26.8.1`) · PostgreSQL 18.7 · k6 2.4.0
 > Entorno: PC de desarrollo (24 CPU lógicas, 32 GB, Docker Desktop 29.5.3). Los límites de CPU/memoria del VPS se simulan con `docker update`.
-> Reproducir: `scripts\verificar.ps1` (a, b, c, e) y `scripts\carga.ps1` (d). Salidas crudas en `resultados/`.
+> Reproducir: `scripts\verificar.ps1` (a, a2, b, c, e) y `scripts\carga.ps1` (d). Salidas crudas en `resultados/`.
+> **Ampliación a2 (2026-12-10):** usuario en varias empresas con selección en el SPA y roles por empresa (R53–R55). Cambia (a) y (e): ver §(a2). Las secciones (a) y (e) describen el estado de T2.
 
 ## Resumen
 
@@ -12,6 +13,7 @@
 | b | Administración restringida por organización para `svc-organizacion` | ❌ **No nativo**. FGAP v2 restringe por usuario (UUID) o por tipo completo, no por membresía. Sí se puede impedir la escalada (`platform-admin`, `realm-admin`) | `b-fgap-*.txt` |
 | c | Importación idempotente del realm | ✅ con keycloak-config-cli (3 importaciones, mismo estado). ⚠️ Los permisos FGAP v2 **no** se pueden aplicar con config-cli (403) → paso REST aparte. ⚠️ Una importación parcial borra lo que no lista | `c-idempotencia.txt`, `c-fgap-config-cli.txt` |
 | d | Memoria en reposo y con 20 logins/s | ✅ con heap acotado. Ver tabla (d). Por defecto la JVM toma el % de la RAM visible | `d-*.txt`, `memoria-*.csv` |
+| a2 | Usuario en varias empresas: selección en el SPA, cambio sin logout, roles por empresa | ✅ re-autorización silenciosa `prompt=none` + `organization:<alias>`; roles por **grupos de organización**; claim estructurado `tenant`. ⚠️ Una empresa activa por sesión SSO | `a2-*.txt`, `a-claims.txt` |
 | e | MFA TOTP por rol y por atributo de la organización | ✅ por rol. ⚠️ **Por atributo de la organización: no nativo** → indicador `mfa_requerido` en el usuario, sincronizado por Organización. 11/11 casos | `e-mfa.txt` |
 
 ## (a) Claim `tenant_id`
@@ -99,6 +101,37 @@ Resultados (11/11 ✅): vendedor → token directo; admin de empresa sin MFA →
 - → **Propuesta:** el interruptor de la empresa vive en Organización (`03`), que sincroniza `mfa_requerido` en los usuarios `empresa-owner`/`empresa-admin` de esa empresa (atributo declarado en el perfil, editable solo por admin). Atributo también en la org, solo informativo.
 - Restablecer el 2.º factor (H-IDN-09) = borrar la credencial `otp` del usuario por la Admin API (`svc-organizacion`; con FGAP `manage` sobre el usuario). Con permisos por UUID se verificó el `GET` de credenciales; el `DELETE` se prueba en `03` T6.
 
+## (a2) Usuario en varias empresas (R53–R55)
+
+Pedido: elegir la empresa **en el SPA después del login**, cambiarla **sin cerrar sesión**, y preguntar solo si el usuario tiene más de una. Decisiones del usuario: roles **por empresa** (R54) y login en dos pasos (R55).
+
+**Flujo verificado** (`k6/a2-seleccion.js`, 13/13):
+1. Login normal (`scope=openid`). Si el usuario tiene **una** empresa, el token ya trae `tenant` con ella. Si tiene varias, `tenant = {}` (`libs-go/auth` → 401 en las APIs de empresa).
+2. El SPA lista las empresas del usuario con la **Account API** de KC: `GET /realms/sisventas/account/organizations` con el token del usuario → `[{name: razón social, alias: tenant_id}]`.
+3. Al elegir, el SPA pide un token **sin contraseña**: `/auth?prompt=none&scope=openid organization:<alias>` (mismo PKCE, la cookie SSO autentica). El token trae `tenant = {<alias>: roles de esa empresa}`; el refresh lo conserva.
+4. Cambiar de empresa = repetir 3 con otro alias. Un alias del que no es miembro → `login_required` (denegado).
+
+**Claim `tenant` (R54)** — una sola clave = el `tenant_id`; adentro, los roles de `sisventas-api` de **esa** empresa:
+```json
+"tenant": { "01938f00-…-e00b": { "resource_access": { "sisventas-api": { "roles": ["vendedor"] } }, "groups": ["/rol-vendedor"] } },
+"roles": ["offline_access", "uma_authorization", "default-roles-sisventas"]
+```
+- Roles por empresa = **grupos de la organización** (`rol-<rol>`) con el rol de cliente asignado + *Organization Group Membership mapper* (`addGroupRoleMappings=true`). Este *mapper* **no tiene claim propio**: se anida en el claim del *mapper* de membresía. Por eso el claim de empresa pasa a ser un objeto; un `tenant_id` plano **no** puede convivir con roles por empresa en 26.8.2.
+- `roles` queda solo con roles de **realm** (`platform-admin`); T4 quita los de por defecto.
+- Configuración (`realm/sisventas.yaml`): scope por defecto `sv-tenant` (membresía `claim.name=tenant`, JSON, `multivalued=false` + grupos). El scope **nativo** `organization` también lleva un *mapper* de membresía con `claim.name=tenant`: sin *mapper*, KC responde `invalid_scope` a `organization:<alias>`; con su *mapper* original (claim `organization`), los roles se anidaban allí y `tenant` desaparecía.
+- `browser-sv` agrega el paso **Organization** (identity-first, condicional) antes del formulario: sin él, `prompt=none` con `organization:<alias>` da `login_required`. Efecto: login en dos pasos (email → contraseña).
+- Roles quitados en KC: el siguiente refresh ya no los trae (`A:[]`).
+
+**Hallazgos (a2):**
+- **Una empresa activa por sesión SSO:** al elegir A, el refresh de un token emitido para B pasa a A (aunque su `scope` diga B). Dos pestañas no pueden operar en empresas distintas; el SPA debe sincronizar pestañas o recargar si `tenant` cambia.
+- `organization:*` (o elegir antes de que exista selección) → `tenant` con **0 o 2** claves según el estado; nunca 1. `libs-go/auth` debe exigir **exactamente una** clave. El SPA nunca pide `organization:*`.
+- Pedir un scope propio con *mapper* de membresía **junto** a `organization:<alias>` → `invalid_scope`: por eso `sv-tenant` es scope por defecto (no se pide).
+- MFA: `conditional-user-role` **no ve** los roles que vienen de grupos de organización (roles efectivos del usuario = []). El MFA de empresa queda **solo** por el atributo `mfa_requerido` (Organización lo pone si el usuario es owner/admin en alguna empresa con MFA). `e-mfa.js` 11/11 con este flujo.
+- config-cli 6.6.0 **ignora** `organizations[].groups`: los grupos se crean por la Admin API (`k6/semilla-grupos.js`; en producción, Organización). Si `sisventas-api` se recrea, sus roles cambian de id y los grupos pierden sus roles → re-sembrar.
+- `svc-organizacion` (FGAP v2 tipo completo, `k6/a2-svc-grupos.js` 3/3): crea grupos de organización, les asigna roles de `sisventas-api`, agrega/quita miembros; agregar a un no miembro → 400; `platform-admin`/`realm-admin` en un grupo → 403. Puede operar en **cualquier** organización (igual que (b): validar en Organización, R47).
+- Carga (20 logins/s, `-Xmx512m`, dos pasos): 2400/2400, p95 del POST de contraseña 26 ms, ~1,06 GiB (`d-carga20-a2-xmx512.txt`).
+- La Account API necesita los roles de `account` (`view-profile`) en el token: T4 (`fullScopeAllowed=false`) debe conservarlos.
+
 ## Hallazgos para T3/T4 (no bloquean)
 
 - `KC_CACHE=local` para un solo nodo. Con el valor por defecto (`ispn` + JDBC_PING), al recrear el contenedor el nodo nuevo buscó al anterior (registro viejo en la BD): *bootstrap* de ~20 s con **503** y *split-brain* momentáneo. Con `local`, *bootstrap* de 1,6 s.
@@ -107,7 +140,7 @@ Resultados (11/11 ✅): vendedor → token directo; admin de empresa sin MFA →
 - Cuenta de servicio de administración: scope `kc-admin-api` + roles `query-*`.
 - `GET /organizations?search=` no filtra por alias: buscar por alias con `q`/listado.
 
-## Propuesta: opción del claim `tenant_id`
+## Propuesta: opción del claim `tenant_id` (T2; actualizada por a2: claim `tenant`, R54)
 
 **O1' — organización con `alias = tenant_id`** (UUID de la empresa en Organización), *Organization Membership mapper* con `claim.name=tenant_id`, `multivalued=false`, sin id ni atributos, en un scope por defecto de `sisventas-spa` (y de los clientes que emitan tokens de usuario).
 

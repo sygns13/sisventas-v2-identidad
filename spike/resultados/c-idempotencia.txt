@@ -1,6 +1,6 @@
-﻿import1 2026-12-10T03:25:51.271Z  INFO 1 --- [           main] d.a.k.config.KeycloakConfigRunner        : keycloak-config-cli ran in 00:18.455.
-snap1 SNAPSHOT total=ead3d1714f7b realm=656148620508 orgs=47ac676cfa12 usuarios=57caa437d17e usuarios_sin_fecha_cred=e311c6e38c6d n_usuarios=27 n_orgs=2
-import2 2026-12-10T03:26:04.278Z  INFO 1 --- [           main] d.a.k.config.KeycloakConfigRunner        : keycloak-config-cli ran in 00:06.962.
-snap2 SNAPSHOT total=fe940c2cb9a7 realm=656148620508 orgs=47ac676cfa12 usuarios=c6cbdab5d457 usuarios_sin_fecha_cred=e311c6e38c6d n_usuarios=27 n_orgs=2
-import3 2026-12-10T03:26:16.387Z  INFO 1 --- [           main] d.a.k.config.KeycloakConfigRunner        : keycloak-config-cli ran in 00:06.443.
-snap3 SNAPSHOT total=bd25af565975 realm=656148620508 orgs=47ac676cfa12 usuarios=8c69195c1bd6 usuarios_sin_fecha_cred=e311c6e38c6d n_usuarios=27 n_orgs=2
+﻿import1 2026-12-10T04:46:23.654Z  INFO 1 --- [           main] d.a.k.config.KeycloakConfigRunner        : keycloak-config-cli ran in 00:14.289.
+snap1 SNAPSHOT total=9c1368b0b59b realm=f631ae8e8a4c orgs=d0a42c07cc48 usuarios=b594674b8004 usuarios_sin_fecha_cred=afe79426a88e n_usuarios=27 n_orgs=2
+import2 2026-12-10T04:46:32.984Z  INFO 1 --- [           main] d.a.k.config.KeycloakConfigRunner        : keycloak-config-cli ran in 00:05.024.
+snap2 SNAPSHOT total=721304f1ec63 realm=f631ae8e8a4c orgs=d0a42c07cc48 usuarios=d45dce4c139f usuarios_sin_fecha_cred=afe79426a88e n_usuarios=27 n_orgs=2
+import3 2026-12-10T04:46:41.781Z  INFO 1 --- [           main] d.a.k.config.KeycloakConfigRunner        : keycloak-config-cli ran in 00:04.639.
+snap3 SNAPSHOT total=1749a353b5c8 realm=f631ae8e8a4c orgs=d0a42c07cc48 usuarios=46a0c2a93c29 usuarios_sin_fecha_cred=afe79426a88e n_usuarios=27 n_orgs=2

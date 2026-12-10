@@ -50,8 +50,16 @@ export function login(username, password, scope = 'openid', opts = {}) {
     `&scope=${encodeURIComponent(scope)}&state=${state}&nonce=${rnd(12)}&code_challenge=${challenge}&code_challenge_method=S256`;
   let res = http.get(`${OIDC}/auth?${q}`, { jar, tags: { paso: 'auth' } });
   if (res.status !== 200) return { estado: 'error', res };
-  res = http.post(formAction(res), { username, password, credentialId: '' },
-    { jar, redirects: 0, tags: { paso: 'password' } });
+  // Formulario de una página (usuario + contraseña) o identity-first (primero el usuario, luego la contraseña:
+  // flujo con el paso "Organization" de KC)
+  if (!(res.body || '').includes('name="password"')) {
+    res = http.post(formAction(res), { username }, { jar, redirects: 0, tags: { paso: 'usuario' } });
+    if (res.status !== 200 || !(res.body || '').includes('name="password"')) return { estado: 'error', res };
+    res = http.post(formAction(res), { password, credentialId: '' }, { jar, redirects: 0, tags: { paso: 'password' } });
+  } else {
+    res = http.post(formAction(res), { username, password, credentialId: '' },
+      { jar, redirects: 0, tags: { paso: 'password' } });
+  }
   let secreto = null;
   let pasosOtp = 0;
   for (let i = 0; i < 4; i++) {
@@ -88,9 +96,43 @@ export function login(username, password, scope = 'openid', opts = {}) {
   return { estado: 'token', tokens: tr.json(), secreto, jar, pasosOtp };
 }
 
+// Re-autorización con la sesión SSO existente (cookie en jar), sin formulario: prompt=none.
+// Devuelve { estado: 'token' | 'error-oidc' | 'error', tokens?, error?, res? }.
+export function reauth(jar, scope, prompt = 'none') {
+  const verifier = rnd(32);
+  const challenge = b64url(crypto.sha256(verifier, 'base64'));
+  const q = `response_type=code&client_id=${CLIENT}&redirect_uri=${encodeURIComponent(REDIRECT)}` +
+    `&scope=${encodeURIComponent(scope)}&state=${rnd(12)}&nonce=${rnd(12)}&code_challenge=${challenge}&code_challenge_method=S256` +
+    (prompt ? `&prompt=${prompt}` : '');
+  const res = http.get(`${OIDC}/auth?${q}`, { jar, redirects: 0, tags: { paso: 'reauth' } });
+  const loc = location(res);
+  if (!loc || !loc.startsWith(REDIRECT)) return { estado: 'error', res };
+  const err = /[?&]error=([^&]+)/.exec(loc);
+  if (err) return { estado: 'error-oidc', error: decodeURIComponent(err[1]), desc: decodeURIComponent((/error_description=([^&]+)/.exec(loc) || [, ''])[1].replace(/\+/g, ' ')) };
+  const code = /[?&]code=([^&]+)/.exec(loc)[1];
+  const tr = http.post(`${OIDC}/token`, {
+    grant_type: 'authorization_code', client_id: CLIENT, code, redirect_uri: REDIRECT, code_verifier: verifier,
+  }, { tags: { paso: 'token' } });
+  if (tr.status !== 200) return { estado: 'error', res: tr };
+  return { estado: 'token', tokens: tr.json() };
+}
+
+export function refrescar(refreshToken) {
+  const tr = http.post(`${OIDC}/token`, { grant_type: 'refresh_token', client_id: CLIENT, refresh_token: refreshToken });
+  return tr.status === 200 ? { estado: 'token', tokens: tr.json() } : { estado: 'error', res: tr };
+}
+
 export function adminToken() {
   const r = http.post(`${KC}/realms/master/protocol/openid-connect/token`, {
     grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: __ENV.SPIKE_KC_ADMIN_PASSWORD,
   });
   return r.json('access_token');
+}
+
+// Lo que haría libs-go/auth: tenant_id = la única clave de "tenant"; roles de empresa = tenant[tid].resource_access.sisventas-api.roles
+export function leerTenant(p) {
+  const ks = Object.keys(p.tenant || {});
+  const tid = ks.length === 1 ? ks[0] : null;
+  const ra = tid ? ((p.tenant[tid].resource_access || {})['sisventas-api'] || {}).roles || [] : [];
+  return { claves: ks.length, tenant_id: tid, rolesEmpresa: ra, rolesRealm: p.roles || [], aud: [].concat(p.aud || []), tenant_id_o2: p.tenant_id_o2 };
 }

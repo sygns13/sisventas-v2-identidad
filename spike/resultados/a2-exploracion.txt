@@ -1,0 +1,51 @@
+(a2) Exploración: usuario en varias empresas, selección en el SPA (2026-12-10, Keycloak 26.8.2)
+A = 01938f00-...-e00a, B = 01938f00-...-e00b. multi@x.test es miembro de A y B. Reproducible en parte con k6/a2-seleccion.js.
+
+1) Scopes de organización en el login (flujo browser-sv SIN paso "Organization")
+   openid organization            → sin claim organization (multi)
+   openid organization:*          → organization=[B,A]
+   openid organization:A          → organization=[A]
+   openid sv-tenant-alias organization:A  → invalid_scope (dos scopes con mapper de organización en el parámetro)
+   prompt=none + cualquier scope de organización → login_required (sin el paso "Organization" en el flujo)
+
+2) Mapper tenant_id (multivalued=false) DENTRO del scope nativo organization
+   multi login organization:*     → tenant_id=A (ARBITRARIO: el primero) → descartado
+
+3) tenant_id en scope POR DEFECTO (sv-tenant-alias) + paso "Organization" en browser-sv  [configuración en realm/]
+   vend-a login openid            → tenant_id=A (directo)
+   multi  login openid            → sin tenant_id
+   multi  prompt=none organization:B → tenant_id=B; refresh → B
+   multi  prompt=none organization:A → tenant_id=A; refresh → A
+   vend-a prompt=none organization:B → login_required (no miembro)
+   multi  prompt=none organization (sin alias) → login_required
+   Account API GET /realms/sisventas/account/organizations (token del usuario) →
+     multi:  [{name: Empresa A SAC, alias: A}, {name: Empresa B SAC, alias: B}]
+     vend-a: [{name: Empresa A SAC, alias: A}]
+   La sesión SSO recuerda la última empresa elegida: tras elegir, openid / organization:* → esa empresa.
+   ANTES de elegir, organization:* → tenant_id=A (arbitrario, pero siempre una empresa del usuario).
+   Refresh token de B sigue dando B después de cambiar a A (dos pestañas pueden convivir).
+   Otra sesión (nuevo login) → sin tenant_id hasta elegir.
+   Login en dos pasos (email → contraseña) por el paso "Organization". MFA (e): 11/11 sin cambios.
+
+4) Roles POR EMPRESA con grupos de organización + Organization Group Membership mapper (addGroupRoleMappings=true)
+   Grupo de org A "rol-empresa-admin" (rol sisventas-api/empresa-admin); grupo de org B "rol-vendedor" (vendedor);
+   multi miembro de ambos grupos, sin roles directos.
+   Mapper de grupos en el mismo scope que tenant_id:
+     login (sin elegir) → "tenant_id": {}
+     elige A → "tenant_id": {"A": {"resource_access": {"sisventas-api": {"roles": ["empresa-admin"]}}, "groups": ["/rol-empresa-admin"]}}
+     elige B → "tenant_id": {"B": {"resource_access": {"sisventas-api": {"roles": ["vendedor"]}}, "groups": ["/rol-vendedor"]}}
+   Mapper de grupos en OTRO scope por defecto (sv-org-roles, con su propio mapper de membresía "org"):
+     igual que arriba: se anida en "tenant_id" (no en "org") y vend-a pasa a "tenant_id": {"A": {"groups": []}}
+   → En 26.8.2 no conviven un tenant_id plano y roles por empresa: los roles por empresa obligan a un claim estructurado.
+
+5) Configuración final (usuario eligió roles por empresa, R54, y login en dos pasos, R55)  [realm/ + k6/semilla-grupos.js]
+   Scope nativo organization SIN mappers → organization:<alias> = invalid_scope (KC exige un mapper de membresía en ese scope)
+   Scope nativo organization con su mapper original (claim organization) + sv-tenant por defecto →
+     al pedir organization:B, los roles se anidan en "organization" y "tenant" desaparece
+   Scope nativo organization con mapper de membresía claim.name=tenant (igual que sv-tenant) → tenant={B:{roles B}} ✔
+   Refresh de un token de B después de elegir A → tenant A (scope del token sigue diciendo organization:B): empresa activa = de la sesión
+   organization:* → tenant con 0 o 2 claves (según estado), nunca 1
+   MFA: owner-g con rol empresa-owner SOLO por grupo de org y mfa_requerido=true; con condición por rol → token SIN OTP
+     (roles efectivos del usuario vía API = []) → MFA de empresa solo por atributo
+   config-cli con organizations[].groups → ignorado (no crea el grupo, sin error)
+   Ver RESULTADOS.md §(a2) y resultados/a2-seleccion.txt, a2-svc-grupos.txt, e-mfa.txt.

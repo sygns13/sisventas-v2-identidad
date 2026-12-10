@@ -1,0 +1,27 @@
+  █ THRESHOLDS 
+    checks
+    ✓ 'rate>0.99' rate=100.00%
+    dropped_iterations
+    ✓ 'count<10' count=0
+    http_req_duration{paso:password}
+    ✓ 'p(95)<1000' p(95)=26.36ms
+  █ TOTAL RESULTS 
+    checks_total.......: 2400    20.00078/s
+    checks_succeeded...: 100.00% 2400 out of 2400
+    checks_failed......: 0.00%   0 out of 2400
+    ✓ login → token
+    HTTP
+    http_req_duration..............: avg=8.3ms   min=1.75ms  med=4.38ms  max=50.84ms  p(90)=21.54ms p(95)=23.21ms
+      { expected_response:true }...: avg=8.3ms   min=1.75ms  med=4.38ms  max=50.84ms  p(90)=21.54ms p(95)=23.21ms
+      { paso:password }............: avg=21.44ms min=16.85ms med=20.95ms max=50.84ms  p(90)=24.73ms p(95)=26.36ms
+    http_req_failed................: 0.00% 0 out of 9600
+    http_reqs......................: 9600  80.00312/s
+    EXECUTION
+    dropped_iterations.............: 0     0/s
+    iteration_duration.............: avg=34.25ms min=26.79ms med=33.31ms max=102.93ms p(90)=40.7ms  p(95)=43.31ms
+    iterations.....................: 2400  20.00078/s
+    vus............................: 0     min=0         max=1 
+    vus_max........................: 40    min=40        max=40
+    NETWORK
+    data_received..................: 51 MB 429 kB/s
+    data_sent......................: 11 MB 89 kB/s
