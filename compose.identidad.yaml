@@ -8,6 +8,11 @@
 # - kc-config (perfil identidad-import): keycloak-config-cli aplica realm/ completo (R49).
 # - kc-fgap (perfil identidad-import): paso REST posterior para los permisos FGAP v2 (realm-fgap/, T4).
 # - kc-pruebas (perfil identidad-pruebas): k6 para las pruebas de pruebas/ (task identidad:test).
+# - authz (perfil identidad-authz, T6): destino del ForwardAuth de Traefik (sv-forwardauth). Perfil propio porque su
+#   /health/ready exige el JWKS del realm, que existe recién después de kc-config: `task up:identidad` lo levanta
+#   al final (`identidad:authz`).
+# - eco (perfil identidad-e2e, T6): traefik/whoami en https://app.<dominio>/api/eco con ForwardAuth; solo lo levantan
+#   las pruebas del borde (task identidad:borde) para ver las cabeceras X-* que llegan al servicio.
 # Los jobs tienen perfil propio (como nats-init) para que `up --wait` no los cuente; se corren con `run --rm --no-deps`.
 
 x-endurecido-idn: &endurecido
@@ -162,7 +167,7 @@ services:
     environment:
       <<: *admin-idp
       SV_DOMINIO: ${SV_DOMINIO:-sisventas.localhost}
-      # Cuentas de servicio que prueban claims.js y fgap.js (T4)
+      # Cuentas de servicio que prueban claims.js, fgap.js (T4) y borde.js / verify-carga.js (T6)
       SV_IDP_CLIENT_FACTURACION_SECRET: ${SV_IDP_CLIENT_FACTURACION_SECRET:?falta plataforma/.env (task env)}
       SV_IDP_CLIENT_ORGANIZACION_SECRET: ${SV_IDP_CLIENT_ORGANIZACION_SECRET:?falta plataforma/.env (task env)}
       K6_NO_USAGE_REPORT: "true"
@@ -170,10 +175,63 @@ services:
       SSL_CERT_FILE: /ca/rootCA.pem
     volumes:
       - ./pruebas:/pruebas:ro
-    # Como el navegador: auth.<dominio> → puerto HTTPS publicado por Traefik en el host (SV_HTTPS_PORT = 443, el del issuer)
-    extra_hosts: ["auth.${SV_DOMINIO:-sisventas.localhost}:host-gateway"]
-    # sv-edge: salida al host; sv-internal: Admin API directa (keycloak:8080) y API de Mailpit (mailpit:8025)
+    # Como el navegador: auth.<dominio> y app.<dominio> → puerto HTTPS publicado por Traefik en el host
+    # (SV_HTTPS_PORT = 443, el del issuer)
+    extra_hosts:
+      - "auth.${SV_DOMINIO:-sisventas.localhost}:host-gateway"
+      - "app.${SV_DOMINIO:-sisventas.localhost}:host-gateway"
+    # sv-edge: salida al host, authz:8080 y ping:8080 directos (sin Traefik, T6); sv-internal: Admin API directa
+    # (keycloak:8080) y API de Mailpit (mailpit:8025)
     networks: [sv-edge, sv-internal]
+
+  authz:
+    <<: *endurecido
+    build:
+      context: .
+      additional_contexts:
+        libs-go: ../libs-go
+      args:
+        SV_IMG_GO: ${SV_IMG_GO:?falta plataforma/versions.env}
+        SV_IMG_DISTROLESS: ${SV_IMG_DISTROLESS:?falta plataforma/versions.env}
+    image: sisventas-v2/authz:local
+    profiles: [identidad-authz]
+    restart: unless-stopped
+    read_only: true
+    environment:
+      SV_ENV: ${SV_ENV:-local}
+      SV_VERSION: local
+      SV_OTEL_ENDPOINT: http://otel-collector:4317
+      SV_HTTP_ADDR: ":8080"
+      # iss = URL pública del realm; JWKS por la red interna (R127). Refresco 15 min / kid desconocido ≤ 1 vez cada 30 s
+      SV_IDP_ISSUER: https://auth.${SV_DOMINIO:-sisventas.localhost}/realms/sisventas
+      SV_IDP_AUDIENCE: sisventas-api
+      SV_IDP_JWKS_URL: http://keycloak:8080/realms/sisventas/protocol/openid-connect/certs
+    # sv-edge: Traefik llega a authz:8080 (sin labels: no es una ruta pública); sv-internal: keycloak y otel-collector
+    networks: [sv-edge, sv-internal]
+    healthcheck:
+      test: ["CMD", "/authz", "salud"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 5s
+    mem_limit: 64m
+
+  eco:
+    <<: *endurecido
+    image: ${SV_IMG_WHOAMI:?falta plataforma/versions.env}
+    profiles: [identidad-e2e]
+    restart: "no"
+    user: "65532:65532"
+    read_only: true
+    command: ["--port", "8080", "--name", "eco"]
+    networks: [sv-edge]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.eco.rule: Host(`app.${SV_DOMINIO:-sisventas.localhost}`) && PathPrefix(`/api/eco`)
+      traefik.http.routers.eco.entrypoints: websecure
+      traefik.http.routers.eco.middlewares: sv-forwardauth@file,sv-ratelimit@file
+      traefik.http.services.eco.loadbalancer.server.port: "8080"
+    mem_limit: 32m
 
 networks:
   sv-edge:

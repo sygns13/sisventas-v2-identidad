@@ -1,4 +1,4 @@
-// Utilidades de las pruebas del IdP (02-identidad T3-T4). Corren en k6 dentro de la red de la v2 (kc-pruebas):
+// Utilidades de las pruebas del IdP (02-identidad T3-T4) y del borde (T6). Corren en k6 dentro de la red de la v2 (kc-pruebas):
 // - flujos de usuario por la URL pública https://auth.<dominio> (Traefik; TLS verificado con la CA de mkcert);
 // - Admin API directa por http://keycloak:8080 (sv-internal);
 // - API de Mailpit por http://mailpit:8025.
@@ -48,10 +48,18 @@ export function verificar(nombre, ok, detalle = '') {
   return ok;
 }
 
-function b64url(b64) { return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+export function b64url(b64) { return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 export function rnd(n) { return b64url(encoding.b64encode(crypto.randomBytes(n))); }
 // Contraseña que cumple la política (IDN-NF6), distinta en cada llamada
 export function nuevaPassword() { return `Sv9!${rnd(12)}`; }
+
+// JWT armado a mano (tokens FALSOS para las pruebas de rechazo, T6): segmento base64url de un objeto
+export function segmentoJWT(obj) { return b64url(encoding.b64encode(JSON.stringify(obj))); }
+// Firma HS256 con un secreto: simula la falsificación al estilo del legado (clave simétrica)
+export function firmarHS256(header, payload, secreto) {
+  const datos = `${segmentoJWT(header)}.${segmentoJWT(payload)}`;
+  return `${datos}.${b64url(crypto.hmac('sha256', secreto, datos, 'base64'))}`;
+}
 
 export function jwtPayload(tok) { return JSON.parse(encoding.b64decode(tok.split('.')[1], 'rawurl', 's')); }
 export function jwtHeader(tok) { return JSON.parse(encoding.b64decode(tok.split('.')[0], 'rawurl', 's')); }

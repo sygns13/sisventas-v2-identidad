@@ -1,9 +1,15 @@
 # Tareas de identidad (go-task). El compose, .env y versions.env viven en el repo hermano ../plataforma:
 # estas tareas delegan en `task -d ../plataforma identidad:*` (un solo comando de compose).
+# Las de Go (authz) usan solo versions.env (imágenes de herramientas).
 version: "3"
+
+dotenv: ["../plataforma/versions.env"]
 
 vars:
   PLAT: ../plataforma
+  # Montaje para contenedores de herramientas: sisventas-v2/ completo (go.mod: replace => ../libs-go).
+  RAIZ: "{{.ROOT_DIR}}/.."
+  GOCACHE_VOL: -v sv-gomodcache:/go/pkg/mod -v sv-gobuildcache:/root/.cache/go-build
 
 tasks:
   default:
@@ -11,8 +17,12 @@ tasks:
     silent: true
 
   up:
-    desc: "Levanta infra + observabilidad + identidad (Keycloak, Mailpit) y aplica el realm (= task up:identidad en plataforma)"
+    desc: "Levanta infra + observabilidad + identidad (Keycloak, Mailpit), aplica el realm y levanta authz (= task up:identidad en plataforma)"
     cmds: ["task -d {{.PLAT}} up:identidad"]
+
+  authz:up:
+    desc: Reconstruye y levanta authz (ForwardAuth) sobre la identidad ya importada
+    cmds: ["task -d {{.PLAT}} identidad:authz"]
 
   import:
     desc: Reaplica realm/ completo (keycloak-config-cli) y el paso FGAP de realm-fgap/. Idempotente
@@ -25,6 +35,32 @@ tasks:
   k6:
     desc: "Una prueba de pruebas/: task k6 -- humo.js"
     cmds: ["task -d {{.PLAT}} identidad:k6 -- {{.CLI_ARGS}}"]
+
+  test:borde:
+    desc: "Pruebas del borde (T6, scripts/pruebas-borde.ps1): ForwardAuth por Traefik, cabeceras X-*, ping sin Traefik con token falso, carga de /verify (p99) con rotación de claves. Requiere ../ping"
+    cmds: ["task -d {{.PLAT}} identidad:borde"]
+
+  build:
+    desc: Compila authz
+    cmds: [go build ./...]
+
+  test:go:
+    desc: "Pruebas unitarias de authz (sin Docker). Una sola: task test:go -- -run TestVerify_Cabeceras ./internal/authz"
+    cmds: ["go test -count=1 {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}-cover ./...{{end}}"]
+
+  test:race:
+    desc: Pruebas de authz con -race en contenedor (en Windows no hay gcc de 64 bits)
+    cmds:
+      - >-
+        docker run --rm -v "{{.RAIZ}}:/w" {{.GOCACHE_VOL}}
+        -e GOFLAGS=-buildvcs=false -e CGO_ENABLED=1 -w /w/identidad {{.SV_IMG_GO_TEST}} go test -race -count=1 ./...
+
+  lint:
+    desc: golangci-lint de authz (contenedor) + gofmt
+    cmds:
+      - >-
+        docker run --rm -v "{{.RAIZ}}:/w" {{.GOCACHE_VOL}} -v sv-golangcicache:/root/.cache/golangci-lint
+        -e GOFLAGS=-buildvcs=false -w /w/identidad {{.SV_IMG_GOLANGCI}} golangci-lint run ./...
 
   reset:
     desc: Borra el estado del IdP (database identidad) para probar desde cero; luego `task up`

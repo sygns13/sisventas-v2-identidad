@@ -1,0 +1,7 @@
+# Imagen de authz: solo el módulo Go (go.mod, go.sum, cmd/, internal/).
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+**/*_test.go
