@@ -8,6 +8,7 @@
        fgap.js (svc-organizacion sin escalada).
   (3) recuperacion.js: recuperación de contraseña de punta a punta con Mailpit (H-IDN-05) y política (IDN-NF6).
   (4) fuerza-bruta.js: bloqueo tras 5 fallos (H-IDN-06).
+  (4b) T8: `task empresa:agregar` dos veces (idempotente), conflicto de ruc y empresa.js (organización, invitación, token del dueño).
   (5) Idempotencia: snapshot del realm, segunda importación (config-cli + paso FGAP), snapshot otra vez: iguales.
   (6) ratelimit.js: sv-ratelimit-login en Traefik (al final: deja la IP limitada unos segundos).
   Sale con código 1 si algo falla. Compatible con Windows PowerShell 5.1 y pwsh 7.
@@ -72,6 +73,27 @@ if ($okD) {
 [void](Invoke-K6 'fgap.js')
 [void](Invoke-K6 'recuperacion.js')
 [void](Invoke-K6 'fuerza-bruta.js')
+
+# ------------------------------------------------------------ 4b. task empresa:agregar (T8, RUNBOOK §2)
+# Datos sintéticos = constantes de pruebas/empresa.js. Dos corridas (idempotencia), un conflicto y luego empresa.js
+Write-Host '== 4b. task empresa:agregar (dos veces) y conflicto de ruc'
+function Invoke-Empresa([string[]]$extra) {
+    $a = @('-d', $repo, 'empresa:agregar', 'NOMBRE=Empresa Runbook T8 S.A.C.', 'RUC=20999999990',
+        'DUENO=dueno@empresa-t8.test', 'DUENO_NOMBRE=Dueño', 'DUENO_APELLIDO=Runbook') + $extra
+    $out = & task @a 2>&1 | ForEach-Object { "$_" }
+    $tid = ($out | Select-String -Pattern 'EMPRESA tenant_id=(\S+)' | Select-Object -First 1 | ForEach-Object { $_.Matches[0].Groups[1].Value })
+    $out | Select-String -Pattern '\[(OK|FALLA)\][^"]*' | ForEach-Object { Write-Host "  $($_.Matches[0].Value)" }
+    [pscustomobject]@{ Code = $LASTEXITCODE; Tenant = $tid; Texto = ($out -join "`n") }
+}
+$e1 = Invoke-Empresa @()
+Write-Check 'empresa:agregar (1.ª) sin errores' ($e1.Code -eq 0 -and [bool]$e1.Tenant) "($($e1.Code)) $($e1.Tenant)"
+$e2 = Invoke-Empresa @()
+Write-Check 'empresa:agregar (2.ª) idempotente: mismo tenant_id' ($e2.Code -eq 0 -and $e2.Tenant -eq $e1.Tenant -and
+    $e2.Texto -match 'organización ya existía') "$($e2.Tenant)"
+$e3 = Invoke-Empresa @('ID=01938f00-0000-7000-8000-00000000e00a')
+Write-Check 'empresa:agregar con ID de otra empresa → falla sin tocar nada' ($e3.Code -ne 0 -and
+    $e3.Texto -match 'ya existe con otro ruc') "($($e3.Code))"
+[void](Invoke-K6 'empresa.js')
 
 # ------------------------------------------------------------ 5. idempotencia
 Write-Host '== 5. Idempotencia de la importación'

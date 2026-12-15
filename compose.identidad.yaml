@@ -178,6 +178,8 @@ services:
       SSL_CERT_FILE: /ca/rootCA.pem
     volumes:
       - ./pruebas:/pruebas:ro
+      # Operación (T8): `task empresa:agregar` corre /pruebas/../operacion/empresa-agregar.js (importa ../pruebas/lib.js)
+      - ./operacion:/operacion:ro
     # Como el navegador: auth.<dominio> y app.<dominio> → puerto HTTPS publicado por Traefik en el host
     # (SV_HTTPS_PORT = 443, el del issuer)
     extra_hosts:
