@@ -59,7 +59,7 @@ otpPolicyDigits: 6
 otpPolicyPeriod: 30
 otpPolicyLookAheadWindow: 1
 
-# --- Correo (H-IDN-05). Local: Mailpit; producción: P-IDN-01 (variables SV_SMTP_* de plataforma/.env) ---
+# --- Correo (H-IDN-05). Local: Mailpit; producción: se configura en el despliegue (01 T10, R157; RUNBOOK §6) ---
 smtpServer:
   host: $(env:SV_SMTP_HOST)
   port: $(env:SV_SMTP_PORT)
