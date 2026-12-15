@@ -208,11 +208,12 @@ services:
       SV_IDP_JWKS_URL: http://keycloak:8080/realms/sisventas/protocol/openid-connect/certs
     # sv-edge: Traefik llega a authz:8080 (sin labels: no es una ruta pública); sv-internal: keycloak y otel-collector
     networks: [sv-edge, sv-internal]
+    # Unhealthy a los 5 s + 16 × 5 s = 85 s: dentro del --wait-timeout 90 de `task identidad:authz` (plataforma)
     healthcheck:
       test: ["CMD", "/authz", "salud"]
       interval: 5s
       timeout: 4s
-      retries: 24
+      retries: 16
       start_period: 5s
     mem_limit: 64m
 
@@ -229,7 +230,7 @@ services:
       traefik.enable: "true"
       traefik.http.routers.eco.rule: Host(`app.${SV_DOMINIO:-sisventas.localhost}`) && PathPrefix(`/api/eco`)
       traefik.http.routers.eco.entrypoints: websecure
-      traefik.http.routers.eco.middlewares: sv-forwardauth@file,sv-ratelimit@file
+      traefik.http.routers.eco.middlewares: sv-ratelimit@file,sv-forwardauth@file
       traefik.http.services.eco.loadbalancer.server.port: "8080"
     mem_limit: 32m
 

@@ -3,11 +3,13 @@
   Pruebas del borde (02-identidad T6): authz + ForwardAuth en Traefik y autenticación en ping.
 .DESCRIPTION
   Requiere la identidad levantada (`task up` en identidad = `task up:identidad` en plataforma) y el repo ../ping.
+  (0) borde:verificar (plataforma): toda ruta /api y /graphql con sv-ratelimit y luego sv-forwardauth (R143, R144).
   (1) Levanta o actualiza authz (identidad:authz), ping (servicio:up SVC=ping) y el eco de cabeceras (identidad:eco:up).
   (2) semilla.js (usuarios sintéticos de T4).
   (3) borde.js: 401 en el borde sin token o con token falso, cabeceras X-* en el servicio, /graphql y /graphql/ws,
       ping directo (sin Traefik) con token falso → 401, RLS y 403 por Traefik.
-  (4) verify-carga.js: carga corta sobre /verify (p99 < 5 ms, IDN-NF4) con rotación de la clave del IdP sin errores.
+  (4) verify-carga.js: carga corta sobre /verify (p99 < 5 ms, IDN-NF4) con dos rotaciones de la clave del IdP sin
+      errores: planificada (pasiva → activa) y de emergencia (kid desconocido) (R145).
   (5) Retira el eco. Sale con código 1 si algo falla. Compatible con Windows PowerShell 5.1 y pwsh 7.
 #>
 [CmdletBinding()]
@@ -42,7 +44,8 @@ function Invoke-K6([string]$script, [string[]]$vars = @()) {
     Write-Check "$script (código de salida)" ($r.Code -eq 0) "($($r.Code))"
 }
 
-$listo = (Invoke-Paso 'authz levantado (JWKS cargado)' @('identidad:authz')) -and
+$listo = (Invoke-Paso 'rutas de API con sv-ratelimit + sv-forwardauth (borde:verificar)' @('borde:verificar')) -and
+    (Invoke-Paso 'authz levantado (JWKS cargado)' @('identidad:authz')) -and
     (Invoke-Paso 'ping levantado (auth con libs-go)' @('servicio:up', 'SVC=ping')) -and
     (Invoke-Paso 'eco de cabeceras levantado' @('identidad:eco:up'))
 try {

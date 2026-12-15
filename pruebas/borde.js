@@ -82,7 +82,9 @@ export default function () {
   rechazo401('borde: POST /graphql sin token', http.post(`${APP}/graphql`, '{"query":"{__typename}"}', { headers: { 'Content-Type': 'application/json' } }));
   rechazo401('borde: GET /graphql sin token', http.get(`${APP}/graphql`));
   const ws = http.get(`${APP}/graphql/ws`);
-  verificar('borde: /graphql/ws sin ForwardAuth (no 401; 502 hasta que exista graphql-router)', ws.status !== 401 && ws.status !== 404, `(${ws.status})`);
+  // 502 = Traefik enrutó sin ForwardAuth al upstream (aún no existe). Cuando llegue graphql-router (13 T3) cambia el
+  // estado esperado (handshake WebSocket sin Upgrade): actualizar esta verificación
+  verificar('borde: /graphql/ws sin ForwardAuth (502 hasta que exista graphql-router)', ws.status === 502, `(${ws.status})`);
 
   // ---------------------------------------------------------------- tokens reales
   const vendA = prepararUsuario(t, U.vendA);
