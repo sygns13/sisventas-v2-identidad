@@ -1,0 +1,173 @@
+# Fragmento de compose del perfil identidad (02-identidad T3; design §2, §3). Lo incluye plataforma/compose.identidad.yaml;
+# las variables salen de plataforma/versions.env y plataforma/.env. No usar directo: `task up:identidad` (plataforma)
+# o `task up` (este repo).
+#
+# - keycloak: un solo nodo (R50): KC_CACHE=local, heap 256m-512m, KC_HOSTNAME fijo, HTTPS por Traefik.
+#   Database `identidad` del PostgreSQL compartido con su rol dueño (ADR-006); el esquema lo gestiona Keycloak.
+# - mailpit: SMTP local (correos del IdP) y bandeja web en https://mail.<dominio>.
+# - kc-config (perfil identidad-import): keycloak-config-cli aplica realm/ completo (R49).
+# - kc-fgap (perfil identidad-import): paso REST posterior para los permisos FGAP v2 (realm-fgap/, T4).
+# - kc-pruebas (perfil identidad-pruebas): k6 para las pruebas de pruebas/ (task identidad:test).
+# Los jobs tienen perfil propio (como nats-init) para que `up --wait` no los cuente; se corren con `run --rm --no-deps`.
+
+x-endurecido-idn: &endurecido
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-admin-idp: &admin-idp
+  SV_IDP_ADMIN_USER: ${SV_IDP_ADMIN_USER:?falta plataforma/.env (task env)}
+  SV_IDP_ADMIN_PASSWORD: ${SV_IDP_ADMIN_PASSWORD:?falta plataforma/.env (task env)}
+
+services:
+  keycloak:
+    <<: *endurecido
+    image: ${SV_IMG_KEYCLOAK:?falta plataforma/versions.env}
+    profiles: [identidad]
+    restart: unless-stopped
+    # Eventos de login exitosos también a INFO (por defecto, DEBUG) → logs JSON → Loki (IDN-NF7).
+    # Un solo nodo: sin ruta de sesión pegajosa en las cookies (opción deprecada que KC avisa en el arranque)
+    command:
+      - start
+      - --spi-events-listener--jboss-logging--success-level=info
+      - --spi-sticky-session-encoder--infinispan--should-attach-route=false
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/identidad
+      KC_DB_USERNAME: identidad_owner
+      KC_DB_PASSWORD: ${SV_PG_IDENTIDAD_OWNER_PASSWORD:?falta plataforma/.env}
+      # URL pública fija (issuer). Backchannel dinámico: los contenedores pueden usar http://keycloak:8080
+      KC_HOSTNAME: https://auth.${SV_DOMINIO:-sisventas.localhost}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+      KC_CACHE: local
+      JAVA_OPTS_KC_HEAP: -Xms256m -Xmx512m
+      KC_LOG_CONSOLE_OUTPUT: json
+      # Admin de arranque (realm master), solo local (design §8). Producción: MFA y consola no pública (P-GEN-04)
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${SV_IDP_ADMIN_USER:?falta plataforma/.env (task env)}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${SV_IDP_ADMIN_PASSWORD:?falta plataforma/.env (task env)}
+    networks: [sv-internal, sv-edge]
+    labels:
+      traefik.enable: "true"
+      traefik.http.services.keycloak.loadbalancer.server.port: "8080"
+      # Todo auth.<dominio> (incluida la consola de administración: solo local, design §3)
+      traefik.http.routers.auth.rule: Host(`auth.${SV_DOMINIO:-sisventas.localhost}`)
+      traefik.http.routers.auth.entrypoints: websecure
+      traefik.http.routers.auth.service: keycloak
+      traefik.http.routers.auth.middlewares: sv-ratelimit@file
+      # Más estricto en el endpoint de tokens y en los formularios de login (design §3)
+      traefik.http.routers.auth-login.rule: >-
+        Host(`auth.${SV_DOMINIO:-sisventas.localhost}`) &&
+        (PathRegexp(`^/realms/[^/]+/protocol/openid-connect/token`) || PathRegexp(`^/realms/[^/]+/login-actions/`))
+      traefik.http.routers.auth-login.priority: "1000"
+      traefik.http.routers.auth-login.entrypoints: websecure
+      traefik.http.routers.auth-login.service: keycloak
+      traefik.http.routers.auth-login.middlewares: sv-ratelimit-login@file
+    healthcheck:
+      # La imagen no trae curl: HTTP a mano contra el puerto de gestión (9000)
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 5s
+      timeout: 4s
+      retries: 36
+      start_period: 60s
+    mem_limit: 1536m # R50 (PROPUESTA; producción: 01 T10)
+
+  mailpit:
+    <<: *endurecido
+    image: ${SV_IMG_MAILPIT:?falta plataforma/versions.env}
+    profiles: [identidad]
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp] # sin MP_DATABASE: base temporal en /tmp (los correos no sobreviven al reinicio)
+    environment:
+      MP_MAX_MESSAGES: "500"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    networks: [sv-internal, sv-edge]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.mail.rule: Host(`mail.${SV_DOMINIO:-sisventas.localhost}`)
+      traefik.http.routers.mail.entrypoints: websecure
+      traefik.http.services.mail.loadbalancer.server.port: "8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    mem_limit: 128m
+
+  kc-config:
+    <<: *endurecido
+    image: ${SV_IMG_KC_CONFIG_CLI:?falta plataforma/versions.env}
+    profiles: [identidad-import]
+    restart: "no"
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on:
+      keycloak: { condition: service_healthy }
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_USER: ${SV_IDP_ADMIN_USER:?falta plataforma/.env (task env)}
+      KEYCLOAK_PASSWORD: ${SV_IDP_ADMIN_PASSWORD:?falta plataforma/.env (task env)}
+      KEYCLOAK_AVAILABILITYCHECK_ENABLED: "true"
+      KEYCLOAK_AVAILABILITYCHECK_TIMEOUT: 120s
+      IMPORT_FILES_LOCATIONS: /config/*.yaml
+      IMPORT_VARSUBSTITUTION_ENABLED: "true"
+      # Sin caché por checksum: cada corrida compara el estado real (la prueba de idempotencia lo necesita)
+      IMPORT_CACHE_ENABLED: "false"
+      IMPORT_REMOTESTATE_ENABLED: "true"
+      SV_SMTP_HOST: ${SV_SMTP_HOST:?falta plataforma/.env (task env)}
+      SV_SMTP_PORT: ${SV_SMTP_PORT:?falta plataforma/.env (task env)}
+      SV_SMTP_FROM: ${SV_SMTP_FROM:?falta plataforma/.env (task env)}
+    volumes:
+      - ./realm:/config:ro
+    networks: [sv-internal]
+
+  kc-fgap:
+    <<: *endurecido
+    image: ${SV_IMG_K6:?falta plataforma/versions.env}
+    profiles: [identidad-import]
+    restart: "no"
+    read_only: true
+    depends_on:
+      keycloak: { condition: service_healthy }
+    environment:
+      <<: *admin-idp
+      K6_NO_USAGE_REPORT: "true"
+    command: ["run", "--quiet", "--summary-mode=disabled", "/realm-fgap/aplicar.js"]
+    volumes:
+      - ./realm-fgap:/realm-fgap:ro
+    networks: [sv-internal]
+
+  kc-pruebas:
+    <<: *endurecido
+    image: ${SV_IMG_K6:?falta plataforma/versions.env}
+    profiles: [identidad-pruebas]
+    restart: "no"
+    read_only: true
+    environment:
+      <<: *admin-idp
+      SV_DOMINIO: ${SV_DOMINIO:-sisventas.localhost}
+      K6_NO_USAGE_REPORT: "true"
+      # CA local de mkcert (montada por `task identidad:k6`): TLS verificado contra https://auth.<dominio>
+      SSL_CERT_FILE: /ca/rootCA.pem
+    volumes:
+      - ./pruebas:/pruebas:ro
+    # Como el navegador: auth.<dominio> → puerto HTTPS publicado por Traefik en el host (SV_HTTPS_PORT = 443, el del issuer)
+    extra_hosts: ["auth.${SV_DOMINIO:-sisventas.localhost}:host-gateway"]
+    # sv-edge: salida al host; sv-internal: Admin API directa (keycloak:8080) y API de Mailpit (mailpit:8025)
+    networks: [sv-edge, sv-internal]
+
+networks:
+  sv-edge:
+    name: sv-edge
+    external: true
+  sv-internal:
+    name: sv-internal
+    external: true
