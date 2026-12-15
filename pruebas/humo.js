@@ -1,9 +1,9 @@
-// Humo del IdP (02-identidad T3): discovery y JWKS por la URL pública, configuración del realm (design §2)
-// y un login de punta a punta (identity-first + PKCE) con un usuario temporal.
+// Humo del IdP (02-identidad T3-T4): discovery y JWKS por la URL pública, configuración del realm (design §2), clientes,
+// roles y scopes (T4), y un login de punta a punta (identity-first + PKCE con sisventas-spa) con un usuario temporal.
 // Uso: task identidad:k6 -- humo.js (plataforma)
 import http from 'k6/http';
 import {
-  opcionesBase, verificar, web, REALM, OIDC, BASE, ADMIN_R, adminToken, hdr, crearUsuario, borrarUsuario, crearOrg, borrarOrg,
+  opcionesBase, verificar, web, REALM, OIDC, BASE, APP, ADMIN_R, adminToken, hdr, crearUsuario, borrarUsuario, crearOrg, borrarOrg,
   login, iniciarAuth, formAction, jwtPayload, jwtHeader, nuevaPassword, rnd, texto,
 } from './lib.js';
 
@@ -68,6 +68,36 @@ function configuracion(t) {
   verificar('flujo: conditional-credential en los 3 subflujos de TOTP', credOtp === 3, `(${credOtp})`);
   const roles = http.get(`${ADMIN_R}/roles`, hdr(t)).json().map((x) => x.name);
   verificar('rol de realm platform-admin', roles.includes('platform-admin'));
+  const porDefecto = http.get(`${ADMIN_R}/roles/default-roles-sisventas/composites`, hdr(t)).json().map((x) => x.name).sort();
+  verificar('roles por defecto: solo account view-profile y manage-account', JSON.stringify(porDefecto) === '["manage-account","view-profile"]',
+    JSON.stringify(porDefecto));
+}
+
+// Clientes, roles de empresa y scopes (T4; design §2)
+const SVC = ['svc-organizacion', 'svc-facturacion', 'svc-reportes', 'svc-migracion', 'svc-ventas', 'svc-compras'];
+function clientes(t) {
+  const cl = (id) => (http.get(`${ADMIN_R}/clients?clientId=${id}`, hdr(t)).json() || [])[0];
+  const spa = cl('sisventas-spa');
+  verificar('sisventas-spa: público, solo code flow, PKCE S256', !!spa && spa.publicClient && spa.standardFlowEnabled &&
+    !spa.implicitFlowEnabled && !spa.directAccessGrantsEnabled && !spa.serviceAccountsEnabled &&
+    spa.attributes['pkce.code.challenge.method'] === 'S256');
+  verificar('sisventas-spa: redirect_uris y web origins = https://app.<dominio>',
+    !!spa && JSON.stringify(spa.redirectUris) === JSON.stringify([`${APP}/*`]) && JSON.stringify(spa.webOrigins) === JSON.stringify([APP]) &&
+    spa.attributes['post.logout.redirect.uris'] === `${APP}/*`, spa ? JSON.stringify(spa.redirectUris) : '');
+  const sc = spa ? http.get(`${ADMIN_R}/clients/${spa.id}/default-client-scopes`, hdr(t)).json().map((x) => x.name) : [];
+  const op = spa ? http.get(`${ADMIN_R}/clients/${spa.id}/optional-client-scopes`, hdr(t)).json().map((x) => x.name) : [];
+  verificar('sisventas-spa: scopes por defecto sv-aud, sv-roles, sv-tenant; opcional organization',
+    ['sv-aud', 'sv-roles', 'sv-tenant'].every((x) => sc.includes(x)) && JSON.stringify(op) === '["organization"]', JSON.stringify(op));
+  const api = cl('sisventas-api');
+  const rolesApi = api ? http.get(`${ADMIN_R}/clients/${api.id}/roles`, hdr(t)).json().map((x) => x.name).sort() : [];
+  verificar('sisventas-api: bearer-only con los 6 roles de empresa (§5.1)', !!api && api.bearerOnly &&
+    JSON.stringify(rolesApi) === JSON.stringify(['almacenero', 'cajero', 'empresa-admin', 'empresa-owner', 'reportes-lectura', 'vendedor']),
+    JSON.stringify(rolesApi));
+  const svcs = SVC.map(cl);
+  verificar('svc-*: confidenciales, solo client_credentials', svcs.every((c) => c && !c.publicClient && c.serviceAccountsEnabled &&
+    !c.standardFlowEnabled && !c.directAccessGrantsEnabled && c.clientAuthenticatorType === 'client-secret'));
+  verificar('svc-pronostico: aún no existe (diferido con 15, R22)', !cl('svc-pronostico'));
+  verificar('fullScopeAllowed = false en todos los clientes propios', [spa, api, ...svcs].every((c) => c && c.fullScopeAllowed === false));
 }
 
 // Con al menos una organización en el realm (con ninguna, KC salta el paso Organization)
@@ -89,6 +119,7 @@ export default function () {
   const claves = jwks(d.jwks_uri);
   const t = adminToken();
   configuracion(t);
+  clientes(t);
 
   const email = `prueba-humo-${rnd(4).toLowerCase()}@prueba.test`;
   const pass = nuevaPassword();

@@ -1,9 +1,11 @@
 ﻿<#
 .SYNOPSIS
-  Pruebas del IdP del perfil identidad (02-identidad T3). Requiere el IdP levantado (`task up:identidad` en plataforma).
+  Pruebas del IdP del perfil identidad (02-identidad T3-T4). Requiere el IdP levantado (`task up:identidad` en plataforma).
 .DESCRIPTION
   (1) Discovery y JWKS desde el host por https://auth.<dominio> con TLS verificado.
-  (2) humo.js: discovery, JWKS, configuración del realm (design §2), login PKCE en dos pasos.
+  (2) semilla.js (datos sintéticos, T4) y humo.js: discovery, JWKS, configuración del realm, clientes y scopes, login PKCE.
+  (2b) T4: claims.js (contrato de tokens, redirect_uri no registrada), mfa.js (H-IDN-09), seleccion.js (H-IDN-10),
+       fgap.js (svc-organizacion sin escalada).
   (3) recuperacion.js: recuperación de contraseña de punta a punta con Mailpit (H-IDN-05) y política (IDN-NF6).
   (4) fuerza-bruta.js: bloqueo tras 5 fallos (H-IDN-06).
   (5) Idempotencia: snapshot del realm, segunda importación (config-cli + paso FGAP), snapshot otra vez: iguales.
@@ -62,7 +64,12 @@ if ($okD) {
 }
 
 # ------------------------------------------------------------ 2-4. pruebas k6
+[void](Invoke-K6 'semilla.js')
 [void](Invoke-K6 'humo.js')
+[void](Invoke-K6 'claims.js')
+[void](Invoke-K6 'mfa.js')
+[void](Invoke-K6 'seleccion.js')
+[void](Invoke-K6 'fgap.js')
 [void](Invoke-K6 'recuperacion.js')
 [void](Invoke-K6 'fuerza-bruta.js')
 
