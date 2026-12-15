@@ -77,12 +77,12 @@ if ($okD) {
 # ------------------------------------------------------------ 4b. task empresa:agregar (T8, RUNBOOK §2)
 # Datos sintéticos = constantes de pruebas/empresa.js. Dos corridas (idempotencia), un conflicto y luego empresa.js
 Write-Host '== 4b. task empresa:agregar (dos veces) y conflicto de ruc'
-function Invoke-Empresa([string[]]$extra) {
+function Invoke-Empresa([string[]]$extra, [switch]$EsperaFalla) {
     $a = @('-d', $repo, 'empresa:agregar', 'NOMBRE=Empresa Runbook T8 S.A.C.', 'RUC=20999999990',
         'DUENO=dueno@empresa-t8.test', 'DUENO_NOMBRE=Dueño', 'DUENO_APELLIDO=Runbook') + $extra
     $out = & task @a 2>&1 | ForEach-Object { "$_" }
     $tid = ($out | Select-String -Pattern 'EMPRESA tenant_id=(\S+)' | Select-Object -First 1 | ForEach-Object { $_.Matches[0].Groups[1].Value })
-    $out | Select-String -Pattern '\[(OK|FALLA)\][^"]*' | ForEach-Object { Write-Host "  $($_.Matches[0].Value)" }
+    $out | Select-String -Pattern '\[(OK|FALLA)\][^"]*' | ForEach-Object { Write-Host "  $(if ($EsperaFalla) { $_.Matches[0].Value -replace '^\[FALLA\]', '(esperado)' } else { $_.Matches[0].Value })" }
     [pscustomobject]@{ Code = $LASTEXITCODE; Tenant = $tid; Texto = ($out -join "`n") }
 }
 $e1 = Invoke-Empresa @()
@@ -90,7 +90,7 @@ Write-Check 'empresa:agregar (1.ª) sin errores' ($e1.Code -eq 0 -and [bool]$e1.
 $e2 = Invoke-Empresa @()
 Write-Check 'empresa:agregar (2.ª) idempotente: mismo tenant_id' ($e2.Code -eq 0 -and $e2.Tenant -eq $e1.Tenant -and
     $e2.Texto -match 'organización ya existía') "$($e2.Tenant)"
-$e3 = Invoke-Empresa @('ID=01938f00-0000-7000-8000-00000000e00a')
+$e3 = Invoke-Empresa @('ID=01938f00-0000-7000-8000-00000000e00a') -EsperaFalla
 Write-Check 'empresa:agregar con ID de otra empresa → falla sin tocar nada' ($e3.Code -ne 0 -and
     $e3.Texto -match 'ya existe con otro ruc') "($($e3.Code))"
 [void](Invoke-K6 'empresa.js')
