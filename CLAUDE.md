@@ -1,6 +1,6 @@
 # CLAUDE.md — sisventas-v2/identidad
 
-Guía para Claude Code en este repo. Spec: [`../../.specs/02-identidad/`](../../.specs/02-identidad/) (requirements, design, tasks). IdP: ADR-002 (Keycloak). Estructura de repos: ADR-018 (`../../.specs/adr/`).
+Guía para Claude Code en este repo. Spec: [`../../.specs/02-identidad/`](../../.specs/02-identidad/) (requirements, design, tasks). Operación (arranque desde cero, alta de empresa, rotación de claves, reset del admin, auditoría, SMTP, Zitadel): [`RUNBOOK.md`](RUNBOOK.md). IdP: ADR-002 (Keycloak). Estructura de repos: ADR-018 (`../../.specs/adr/`).
 
 ## Qué es
 
@@ -12,9 +12,10 @@ Requiere el repo hermano `../plataforma` (compose, `.env`, `versions.env`, certi
 
 - `task up` — infra + observabilidad + perfil `identidad` (Keycloak, Mailpit), aplica el realm y levanta `authz` (`= task up:identidad` en plataforma). `task authz:up` — reconstruye y levanta solo `authz`.
 - `task import` — reaplica `realm/` completo (keycloak-config-cli) + paso FGAP (`realm-fgap/`). Idempotente.
-- `task test` — `scripts/pruebas.ps1`: discovery/JWKS desde el host, `semilla.js`, `humo.js`, `claims.js` (contrato de tokens, design §2.1), `mfa.js`, `seleccion.js` (H-IDN-10), `fgap.js` (`svc-organizacion` y `svc-migracion` sin escalada), `recuperacion.js` (Mailpit), `fuerza-bruta.js`, idempotencia (snapshot antes/después de reimportar, incluye FGAP), `ratelimit.js`. Una sola: `task k6 -- claims.js` (las de T4 requieren antes `task k6 -- semilla.js`).
+- `task test` — `scripts/pruebas.ps1`: discovery/JWKS desde el host, `semilla.js`, `humo.js`, `claims.js` (contrato de tokens, design §2.1), `mfa.js`, `seleccion.js` (H-IDN-10), `fgap.js` (`svc-organizacion` y `svc-migracion` sin escalada), `recuperacion.js` (Mailpit), `fuerza-bruta.js`, `task empresa:agregar` ×2 + conflicto + `empresa.js` (T8), idempotencia (snapshot antes/después de reimportar, incluye FGAP), `ratelimit.js`. Una sola: `task k6 -- claims.js` (las de T4 requieren antes `task k6 -- semilla.js`).
 - `task test:borde` — `scripts/pruebas-borde.ps1` (T6; requiere `../ping`): corre `task borde:verificar` de plataforma (toda ruta `/api`/`/graphql` con `sv-ratelimit` y luego `sv-forwardauth`, R143/R144), levanta `authz`, `ping` y el eco, y corre `semilla.js`, `borde.js` (401 en el borde sin token o con tokens falsos, cabeceras `X-*` en el servicio (también que no lleguen alias tipo `X_Tenant_Id`), `/graphql` y `/graphql/ws`, `ping` directo sin Traefik con token falso → 401, RLS y 403 por Traefik) y `verify-carga.js` (200 req/s durante 110 s sobre `http://authz:8080/verify`, p99 < 5 ms; desde los 35 s, rotación planificada (clave pasiva → refresco → activa) y luego de emergencia (`kid` desconocido), sin errores, R145; `SV_CARGA_RPS` cambia la tasa). Una sola: `task k6 -- borde.js` (con el eco: `task -d ../plataforma identidad:eco:up`).
 - Go (`authz`, módulo en la raíz): `task build`, `task test:go` (una: `task test:go -- -run TestVerify_Cabeceras ./internal/authz`), `task test:race` (contenedor), `task lint` (golangci-lint en contenedor; `gofmt -l .`).
+- `task empresa:agregar NOMBRE="…" RUC=… DUENO=email [ID=<tenant_id>] [MFA=false] [DUENO_NOMBRE= DUENO_APELLIDO=]` — alta de empresa en el IdP sin superadmin ni `orgctl` (RUNBOOK §2): organización (alias UUIDv7), grupo `rol-empresa-owner`, dueño invitado por correo; idempotente por `ruc`.
 - `task reset` — borra la database `identidad` (y la recrea como el init) para probar desde cero; luego `task up`.
 - `task logs`; `gitleaks detect` — escaneo de secretos.
 - Spike T2 (desde `spike/`): `powershell -ExecutionPolicy Bypass -File scripts\verificar.ps1` y `scripts\carga.ps1 -Escenario <n> ...`. Ver `spike/README.md`.
@@ -33,7 +34,7 @@ Requiere el repo hermano `../plataforma` (compose, `.env`, `versions.env`, certi
 - `svc-migracion` (02 T7, carga de `../migracion-datos`): `enabled: $(env:SV_IDP_MIGRACION_HABILITADO)` (`true` solo en `plataforma/.env` local; el compose pone `false` si falta; deshabilitado → 401 en `/token`). La Admin API lee los roles `realm-management` **del token**: con `fullScopeAllowed=false` van por `clientScopeMappings` (`query-users|groups|organizations|clients`, `view-users`, `view-organizations`; los dos `view-*` porque los listados filtrados por FGAP salen vacíos, spike b). Atributo de usuario `username_legado` (informativo, solo admin).
 - `pruebas/`: k6 (`lib.js`: login PKCE con `sisventas-spa` contra el formulario, TOTP, `prompt=none`, Admin API, Mailpit). Las peticiones a la URL pública van con `web.get/post` (pausa de 250 ms) para no chocar con `sv-ratelimit-login`. `semilla.js`: datos SINTÉTICOS solo local/CI (organizaciones A/B `…e00a`/`…e00b`, grupos `rol-*`, usuarios `.test`), fuera de `realm/`; las contraseñas se ponen al azar en cada prueba (`prepararUsuario`), nunca en git ni `.env`. Pruebas del borde (T6): `borde.js` (arma tokens falsos con `segmentoJWT`/`firmarHS256` de `lib.js`) y `verify-carga.js` (escenarios `carga` y `rotacion`; agrega dos claves `prueba-rotacion-t6-*` y las borra en `teardown`; `handleSummary` imprime los percentiles, por eso corre con `K6_SUMMARY=compact`).
 - `spike/` (T2): verificación de capacidades; queda como referencia (R51).
-- Pendiente: runbook (T8).
+- `operacion/empresa-agregar.js` (T8): k6 en `kc-pruebas` (montado en `/operacion`, importa `../pruebas/lib.js`); `task empresa:agregar` lo llama vía `identidad:k6 -- ../operacion/empresa-agregar.js -e SV_EMPRESA_*=…` (`shellQuote`). Mismos pasos en el IdP que `orgctl` (`03` §6.1). Logs de KC **no** llegan a Loki (P-IDN-10): auditoría por Admin API `/events` y `/admin-events` (RUNBOOK §5).
 
 ## Reglas de oro
 

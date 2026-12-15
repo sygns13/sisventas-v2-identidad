@@ -40,6 +40,24 @@ tasks:
     desc: "Pruebas del borde (T6, scripts/pruebas-borde.ps1): ForwardAuth por Traefik, cabeceras X-*, ping sin Traefik con token falso, carga de /verify (p99) con rotación de claves. Requiere ../ping"
     cmds: ["task -d {{.PLAT}} identidad:borde"]
 
+  empresa:agregar:
+    desc: >-
+      Alta de una empresa en el IdP (organización + rol-empresa-owner + dueño invitado por correo) mientras no exista
+      el superadmin ni orgctl: task empresa:agregar NOMBRE="Mi Empresa S.A.C." RUC=20123456789 DUENO=dueno@empresa.pe
+      [ID=<tenant_id>] [MFA=false] [DUENO_NOMBRE=.. DUENO_APELLIDO=..]. Idempotente. RUNBOOK.md §2
+    requires:
+      vars: [NOMBRE, RUC, DUENO]
+    cmds:
+      - >-
+        task -d {{.PLAT}} identidad:k6 -- ../operacion/empresa-agregar.js
+        -e {{shellQuote (print "SV_EMPRESA_NOMBRE=" .NOMBRE)}}
+        -e {{shellQuote (print "SV_EMPRESA_RUC=" .RUC)}}
+        -e {{shellQuote (print "SV_EMPRESA_DUENO=" .DUENO)}}
+        -e {{shellQuote (print "SV_EMPRESA_DUENO_NOMBRE=" (default "" .DUENO_NOMBRE))}}
+        -e {{shellQuote (print "SV_EMPRESA_DUENO_APELLIDO=" (default "" .DUENO_APELLIDO))}}
+        -e {{shellQuote (print "SV_EMPRESA_ID=" (default "" .ID))}}
+        -e {{shellQuote (print "SV_EMPRESA_MFA=" (default "true" .MFA))}}
+
   build:
     desc: Compila authz
     cmds: [go build ./...]

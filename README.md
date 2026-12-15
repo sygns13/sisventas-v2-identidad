@@ -8,4 +8,6 @@ Proveedor de identidad de la v2 (Keycloak, ADR-002): realm `sisventas` como cód
 
 ## Uso local
 
-Requiere `../plataforma` con `task setup` hecho. `task up` levanta el IdP (`https://auth.sisventas.localhost`) y Mailpit (`https://mail.sisventas.localhost`), aplica `realm/` y levanta `authz`; `task test` corre las pruebas del IdP y `task test:borde` las del borde (ForwardAuth, requiere `../ping`). Ver `CLAUDE.md`.
+Requiere `../plataforma` con `task setup` hecho. `task up` levanta el IdP (`https://auth.sisventas.localhost`) y Mailpit (`https://mail.sisventas.localhost`), aplica `realm/` y levanta `authz`; `task test` corre las pruebas del IdP y `task test:borde` las del borde (ForwardAuth, requiere `../ping`). Alta de empresa sin superadmin: `task empresa:agregar`.
+
+Arranque desde cero (clon limpio) y operación (empresas, rotación de claves, reset del admin, auditoría, SMTP, equivalencias con Zitadel): [`RUNBOOK.md`](RUNBOOK.md). Convenciones para Claude Code: `CLAUDE.md`.
