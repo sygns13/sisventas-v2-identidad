@@ -133,6 +133,12 @@ export default function () {
     r.status === 200 && !c['X-Tenant-Id'] && !c['X-Roles'] && JSON.stringify(c['X-User-Id']) === JSON.stringify([jwtPayload(tokS).sub]),
     `(${r.status} tenant=${c['X-Tenant-Id']} roles=${c['X-Roles']})`);
 
+  // Alias (X_Tenant_Id, X.Tenant.Id): CGI/PHP/NGINX los leen como X-Tenant-Id. websecure los borra (R141)
+  r = http.get(ECO, { headers: Object.assign(bearer(tokS), { 'X_Tenant_Id': TENANT_B, 'X.Tenant.Id': TENANT_B, 'X_Roles': 'empresa-owner' }) });
+  const alias = (r.body || '').split(/\r?\n/).filter((l) => /^x[_.](tenant[_.]id|roles):/i.test(l));
+  verificar('borde: cabeceras alias del cliente (X_Tenant_Id, X.Tenant.Id, X_Roles) no llegan al servicio',
+    r.status === 200 && alias.length === 0, `(${r.status} ${alias.join(' | ')})`);
+
   r = http.get(ECO, { headers: Object.assign(bearer(tokP), { 'X-Tenant-Id': TENANT_A }) });
   c = cabecerasEco(r);
   verificar('borde: platform-admin pasa el borde; sin X-Tenant-Id, X-Roles = platform-admin',
