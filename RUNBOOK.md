@@ -140,13 +140,13 @@ servicio se reinició en medio, no importa: al arrancar descarga el JWKS complet
   temporal). Si se cambia la de `SV_IDP_ADMIN_USER`, actualizar `SV_IDP_ADMIN_PASSWORD` en `../plataforma/.env`:
   `kc-config`, `kc-fgap` y las pruebas la usan.
 - **Si nadie puede entrar:** crear un admin temporal con el comando de recuperación de KC 26 (`bootstrap-admin`),
-  desde `../plataforma` y con el IdP levantado:
+  desde `../plataforma` (funciona con el IdP levantado; sin `--optimized`: la imagen no viene preconstruida y con esa opción el comando falla):
 
   ```powershell
   $env:SV_ADMIN_TEMPORAL_PASSWORD = "Tmp-" + [guid]::NewGuid().ToString('N')   # solo en esta sesión
   docker compose --env-file versions.env --env-file .env -f compose.yaml -f compose.identidad.yaml `
     --profile identidad run --rm --no-deps -e SV_ADMIN_TEMPORAL_PASSWORD keycloak `
-    bootstrap-admin user --username admin-temporal --password:env SV_ADMIN_TEMPORAL_PASSWORD --optimized
+    bootstrap-admin user --username admin-temporal --password:env SV_ADMIN_TEMPORAL_PASSWORD
   $env:SV_ADMIN_TEMPORAL_PASSWORD   # para entrar
   ```
 
