@@ -8,4 +8,4 @@ Proveedor de identidad de la v2 (Keycloak, ADR-002): realm `sisventas` como cód
 
 ## Uso local
 
-Requiere `../plataforma` con `task setup` hecho. `task up` levanta el IdP (`https://auth.sisventas.localhost`) y Mailpit (`https://mail.sisventas.localhost`) y aplica `realm/`; `task test` corre las pruebas. Ver `CLAUDE.md`.
+Requiere `../plataforma` con `task setup` hecho. `task up` levanta el IdP (`https://auth.sisventas.localhost`) y Mailpit (`https://mail.sisventas.localhost`), aplica `realm/` y levanta `authz`; `task test` corre las pruebas del IdP y `task test:borde` las del borde (ForwardAuth, requiere `../ping`). Ver `CLAUDE.md`.
