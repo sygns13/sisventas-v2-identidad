@@ -136,6 +136,8 @@ services:
       SV_IDP_CLIENT_FACTURACION_SECRET: ${SV_IDP_CLIENT_FACTURACION_SECRET:?falta plataforma/.env (task env)}
       SV_IDP_CLIENT_REPORTES_SECRET: ${SV_IDP_CLIENT_REPORTES_SECRET:?falta plataforma/.env (task env)}
       SV_IDP_CLIENT_MIGRACION_SECRET: ${SV_IDP_CLIENT_MIGRACION_SECRET:?falta plataforma/.env (task env)}
+      # svc-migracion solo en local (R18, R147): false si falta
+      SV_IDP_MIGRACION_HABILITADO: ${SV_IDP_MIGRACION_HABILITADO:-false}
       SV_IDP_CLIENT_VENTAS_SECRET: ${SV_IDP_CLIENT_VENTAS_SECRET:?falta plataforma/.env (task env)}
       SV_IDP_CLIENT_COMPRAS_SECRET: ${SV_IDP_CLIENT_COMPRAS_SECRET:?falta plataforma/.env (task env)}
     volumes:
@@ -170,6 +172,7 @@ services:
       # Cuentas de servicio que prueban claims.js, fgap.js (T4) y borde.js / verify-carga.js (T6)
       SV_IDP_CLIENT_FACTURACION_SECRET: ${SV_IDP_CLIENT_FACTURACION_SECRET:?falta plataforma/.env (task env)}
       SV_IDP_CLIENT_ORGANIZACION_SECRET: ${SV_IDP_CLIENT_ORGANIZACION_SECRET:?falta plataforma/.env (task env)}
+      SV_IDP_CLIENT_MIGRACION_SECRET: ${SV_IDP_CLIENT_MIGRACION_SECRET:?falta plataforma/.env (task env)}
       K6_NO_USAGE_REPORT: "true"
       # CA local de mkcert (montada por `task identidad:k6`): TLS verificado contra https://auth.<dominio>
       SSL_CERT_FILE: /ca/rootCA.pem

@@ -2,6 +2,7 @@
 // realm-fgap/aplicar.js. Base: spike/k6/b-fgap.js (modo "todos") y a2-svc-grupos.js.
 // Puede: ver/crear/editar usuarios, membresías, grupos rol-* de organización con roles de sisventas-api, reset de contraseña.
 // NO puede: asignar platform-admin ni roles de realm-management (a usuarios ni a grupos), leer los permisos FGAP.
+// svc-migracion (T7, R147): además asigna platform-admin y lista usuarios/organizaciones; sin otra escalada.
 // Otra cuenta de servicio (svc-facturacion) no usa la Admin API.
 // Uso: task k6 -- fgap.js
 import http from 'k6/http';
@@ -71,6 +72,34 @@ export default function () {
     const reales = get(`/users/${nuevo}/role-mappings`);
     verificar('el usuario no quedó con platform-admin ni roles de realm-management',
       !JSON.stringify(reales).includes('platform-admin') && !((reales.clientMappings || {})['realm-management']));
+
+    // --- svc-migracion (02 T7, R147): lo mismo + platform-admin; lista usuarios y organizaciones (view-users,
+    // view-organizations: sin ellos los listados filtrados por FGAP salen vacíos); solo ve el cliente sisventas-api ---
+    const tm = tokenServicio('svc-migracion', __ENV.SV_IDP_CLIENT_MIGRACION_SECRET);
+    if (verificar('svc-migracion: client_credentials → token', tm.status === 200, `(${tm.status})`)) {
+      const M = hdr(tm.json('access_token'));
+      const m = (met, p, b) => http.request(met, `${ADMIN_R}${p}`, b === undefined ? null : JSON.stringify(b), M);
+      const lu = m('GET', `/users?exact=true&email=${encodeURIComponent(U.vendA)}`);
+      verificar('mig: buscar usuario por email', lu.status === 200 && lu.json().length === 1, `(${lu.status})`);
+      const lo = m('GET', `/organizations?q=ruc:20000000001`);
+      verificar('mig: buscar organización por atributo', lo.status === 200 && lo.json().length === 1, `(${lo.status})`);
+      const ca = m('GET', '/clients?clientId=sisventas-api');
+      verificar('mig: ver el cliente sisventas-api y sus roles', ca.status === 200 && ca.json().length === 1 &&
+        m('GET', `/clients/${api}/roles`).status === 200);
+      const cf = m('GET', '/clients?clientId=svc-facturacion');
+      verificar('mig: NO ve otros clientes', cf.status === 403 || (cf.status === 200 && cf.json().length === 0), `(${cf.status})`);
+      verificar('mig: NO lee el secreto de sisventas-api', no(m('GET', `/clients/${api}/client-secret`).status));
+      const disp = m('GET', `/users/${nuevo}/role-mappings/realm/available`);
+      verificar('mig: entre los roles de realm solo puede asignar platform-admin',
+        disp.status === 200 && JSON.stringify(disp.json().map((r) => r.name)) === '["platform-admin"]', `(${disp.status})`);
+      verificar('mig: asigna y quita platform-admin', ok(m('POST', `/users/${nuevo}/role-mappings/realm`, [plat]).status) &&
+        ok(m('DELETE', `/users/${nuevo}/role-mappings/realm`, [plat]).status));
+      verificar('mig: NO asigna realm-admin a un usuario', no(m('POST', `/users/${nuevo}/role-mappings/clients/${rm}`, [realmAdmin]).status));
+      verificar('mig: NO asigna manage-users a un usuario', no(m('POST', `/users/${nuevo}/role-mappings/clients/${rm}`, [manageUsers]).status));
+      verificar('mig: NO lee los permisos FGAP', no(m('GET', `/clients/${ap}/authz/resource-server/permission`).status));
+      verificar('mig: NO cambia la configuración del realm', no(m('PUT', '', { displayName: 'Hack' }).status));
+      verificar('mig: NO crea clientes', no(m('POST', '/clients', { clientId: `prueba-hack-${Date.now()}` }).status));
+    }
 
     // --- Otra cuenta de servicio sin permisos de administración ---
     const fac = tokenServicio('svc-facturacion', __ENV.SV_IDP_CLIENT_FACTURACION_SECRET);
