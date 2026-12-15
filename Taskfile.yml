@@ -1,0 +1,36 @@
+# Tareas de identidad (go-task). El compose, .env y versions.env viven en el repo hermano ../plataforma:
+# estas tareas delegan en `task -d ../plataforma identidad:*` (un solo comando de compose).
+version: "3"
+
+vars:
+  PLAT: ../plataforma
+
+tasks:
+  default:
+    cmds: [task --list]
+    silent: true
+
+  up:
+    desc: "Levanta infra + observabilidad + identidad (Keycloak, Mailpit) y aplica el realm (= task up:identidad en plataforma)"
+    cmds: ["task -d {{.PLAT}} up:identidad"]
+
+  import:
+    desc: Reaplica realm/ completo (keycloak-config-cli) y el paso FGAP de realm-fgap/. Idempotente
+    cmds: ["task -d {{.PLAT}} identidad:import"]
+
+  test:
+    desc: "Pruebas del IdP (scripts/pruebas.ps1): humo, recuperación con Mailpit, fuerza bruta, idempotencia, rate limit"
+    cmds: ["task -d {{.PLAT}} identidad:test"]
+
+  k6:
+    desc: "Una prueba de pruebas/: task k6 -- humo.js"
+    cmds: ["task -d {{.PLAT}} identidad:k6 -- {{.CLI_ARGS}}"]
+
+  reset:
+    desc: Borra el estado del IdP (database identidad) para probar desde cero; luego `task up`
+    cmds: ["task -d {{.PLAT}} identidad:reset"]
+
+  logs:
+    desc: Logs de Keycloak
+    interactive: true
+    cmds: ["task -d {{.PLAT}} logs -- keycloak"]

@@ -1,0 +1,166 @@
+# Realm sisventas como código (02-identidad T3; design §2, R49). Lo aplica keycloak-config-cli (job kc-config).
+#
+# REGLAS (design §2):
+# - Este archivo es el ÚNICO conjunto del realm y se importa siempre COMPLETO: con el estado remoto de config-cli,
+#   lo que una importación anterior creó y aquí ya no aparece se BORRA. T4 agrega aquí clientes, roles, scopes y mappers.
+# - Sin secretos: valores sensibles o por entorno con $(env:VAR) (sustitución de config-cli), desde plataforma/.env.
+# - Sin usuarios reales: los crea Organización (03) o la migración (T7). Sin organizaciones: las crea Organización (03).
+# - Perfil de usuario: componente declarative-user-profile (la clave userProfile se ignora).
+# - Permisos FGAP v2 de svc-organizacion: NO van aquí (config-cli → 403); paso REST realm-fgap/ (T4).
+realm: sisventas
+displayName: SisVentas
+enabled: true
+
+# --- Login y cuentas (H-IDN-01, H-IDN-05; IDN-R5) ---
+loginWithEmailAllowed: true
+registrationEmailAsUsername: true
+duplicateEmailsAllowed: false
+registrationAllowed: false # autoalta = siguiente entregable
+resetPasswordAllowed: true # H-IDN-05
+verifyEmail: true
+rememberMe: false
+editUsernameAllowed: false
+sslRequired: external # HTTPS lo termina Traefik (KC_PROXY_HEADERS=xforwarded)
+
+# --- Organizations = empresas (ADR-005, R46/R54) y permisos finos de administración v2 (FGAP; permisos en T4, R47) ---
+organizationsEnabled: true
+adminPermissionsEnabled: true
+
+# --- Idioma ---
+internationalizationEnabled: true
+supportedLocales: [es]
+defaultLocale: es
+
+# --- Sesiones y tokens (IDN-NF1..NF3; PROPUESTA P-SEG-12, aceptada para T3) ---
+accessTokenLifespan: 600 # 10 min
+ssoSessionIdleTimeout: 7200 # inactividad 2 h
+ssoSessionMaxLifespan: 43200 # máximo 12 h (un turno de caja)
+revokeRefreshToken: true # rotación en cada uso
+refreshTokenMaxReuse: 0 # reuso de un refresh ya rotado → sesión invalidada
+
+# --- Política de contraseña (IDN-NF6): mínimo 10, distinta del email, historial de 3; hash por defecto del IdP ---
+passwordPolicy: "length(10) and notEmail(undefined) and notUsername(undefined) and passwordHistory(3)"
+
+# --- Fuerza bruta (H-IDN-06; 5 intentos en 15 min, espera progresiva; PROPUESTA aceptada para T3) ---
+bruteForceProtected: true
+permanentLockout: false
+failureFactor: 5 # fallos antes del bloqueo
+maxDeltaTimeSeconds: 900 # ventana en la que se cuentan los fallos (15 min)
+waitIncrementSeconds: 60 # primer bloqueo; crece con cada nuevo bloqueo
+maxFailureWaitSeconds: 900 # tope de la espera
+quickLoginCheckMilliSeconds: 1000
+minimumQuickLoginWaitSeconds: 60
+
+# --- MFA TOTP (H-IDN-09, R16): aplicación autenticadora estándar ---
+otpPolicyType: totp
+otpPolicyAlgorithm: HmacSHA1
+otpPolicyDigits: 6
+otpPolicyPeriod: 30
+otpPolicyLookAheadWindow: 1
+
+# --- Correo (H-IDN-05). Local: Mailpit; producción: P-IDN-01 (variables SV_SMTP_* de plataforma/.env) ---
+smtpServer:
+  host: $(env:SV_SMTP_HOST)
+  port: $(env:SV_SMTP_PORT)
+  from: $(env:SV_SMTP_FROM)
+  fromDisplayName: SisVentas
+  ssl: "false"
+  starttls: "false"
+  auth: "false"
+
+# --- Auditoría (IDN-NF7): eventos de login y de administración → logs JSON del contenedor (jboss-logging) ---
+eventsEnabled: true
+eventsListeners: [jboss-logging]
+eventsExpiration: 2592000 # 30 días en la BD
+adminEventsEnabled: true
+adminEventsDetailsEnabled: false # sin cuerpos de petición (pueden llevar credenciales)
+
+# --- Roles ---
+# platform-admin (realm) lo usa el flujo de MFA (TOTP siempre). Los roles de empresa (cliente sisventas-api) los agrega T4.
+roles:
+  realm:
+    - name: platform-admin
+      description: Usuario de plataforma, sin empresa (L2)
+
+# --- Flujo de navegador (H-IDN-09, H-IDN-10; design §2, R48, R55) ---
+browserFlow: browser-sv
+authenticationFlows:
+  - alias: browser-sv
+    description: Cookie SSO | paso Organization (identity-first condicional) | formulario + TOTP condicional
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: auth-cookie, requirement: ALTERNATIVE, priority: 10, autheticatorFlow: false }
+      # Paso Organization (como el flujo browser nativo de KC 26): sin él, prompt=none con organization:<tenant_id>
+      # da login_required (spike a2). Efecto visible: login en dos pasos, email y luego contraseña (R55)
+      - { flowAlias: browser-sv-org, requirement: ALTERNATIVE, priority: 15, autheticatorFlow: true }
+      - { flowAlias: browser-sv-forms, requirement: ALTERNATIVE, priority: 20, autheticatorFlow: true }
+  - alias: browser-sv-org
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { flowAlias: browser-sv-org-cond, requirement: CONDITIONAL, priority: 10, autheticatorFlow: true }
+  - alias: browser-sv-org-cond
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: conditional-user-configured, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { authenticator: organization, requirement: ALTERNATIVE, priority: 20, autheticatorFlow: false }
+  - alias: browser-sv-forms
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: auth-username-password-form, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { flowAlias: mfa-plataforma, requirement: CONDITIONAL, priority: 20, autheticatorFlow: true }
+      - { flowAlias: mfa-empresa, requirement: CONDITIONAL, priority: 30, autheticatorFlow: true }
+      - { flowAlias: mfa-opcional, requirement: CONDITIONAL, priority: 40, autheticatorFlow: true }
+  # platform-admin: TOTP siempre (si no lo tiene, KC pide configurarlo)
+  - alias: mfa-plataforma
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: conditional-user-role, authenticatorConfig: cond-platform-admin, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { authenticator: conditional-credential, authenticatorConfig: cond-sin-otp-plataforma, requirement: REQUIRED, priority: 20, autheticatorFlow: false }
+      - { authenticator: auth-otp-form, requirement: REQUIRED, priority: 30, autheticatorFlow: false }
+  # Empresa: SOLO por el atributo mfa_requerido (conditional-user-role no ve los roles de grupos de organización, a2).
+  # Organización (03) pone mfa_requerido=true si el usuario es owner/admin en alguna empresa con MFA activo (R48)
+  - alias: mfa-empresa
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: conditional-user-attribute, authenticatorConfig: cond-mfa-empresa, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { authenticator: conditional-credential, authenticatorConfig: cond-sin-otp-empresa, requirement: REQUIRED, priority: 20, autheticatorFlow: false }
+      - { authenticator: auth-otp-form, requirement: REQUIRED, priority: 30, autheticatorFlow: false }
+  # Resto: TOTP ofrecido a todos (Account Console); se pide solo si el usuario lo configuró
+  - alias: mfa-opcional
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - { authenticator: conditional-user-configured, requirement: REQUIRED, priority: 10, autheticatorFlow: false }
+      - { authenticator: conditional-credential, authenticatorConfig: cond-sin-otp-opcional, requirement: REQUIRED, priority: 20, autheticatorFlow: false }
+      - { authenticator: auth-otp-form, requirement: REQUIRED, priority: 30, autheticatorFlow: false }
+
+# conditional-credential (included=false): el subflujo solo corre si el OTP aún no se usó en este login (no pedirlo dos veces)
+authenticatorConfig:
+  - { alias: cond-platform-admin, config: { condUserRole: platform-admin, negate: "false" } }
+  - { alias: cond-mfa-empresa, config: { attribute_name: mfa_requerido, attribute_expected_value: "true", include_group_attributes: "false", not: "false", regex: "false" } }
+  - { alias: cond-sin-otp-plataforma, config: { credentials: otp, included: "false" } }
+  - { alias: cond-sin-otp-empresa, config: { credentials: otp, included: "false" } }
+  - { alias: cond-sin-otp-opcional, config: { credentials: otp, included: "false" } }
+
+# --- Perfil de usuario declarativo (KC 26 descarta sin aviso los atributos no declarados) ---
+# legacy_user_id (T7), creado_por_op (03, compensación) y mfa_requerido (03, R48): visibles y editables SOLO por admin.
+components:
+  org.keycloak.userprofile.UserProfileProvider:
+    - providerId: declarative-user-profile
+      subComponents: {}
+      config:
+        kc.user.profile.config:
+          - '{"attributes":[{"name":"username","displayName":"${username}","validations":{"length":{"min":3,"max":255},"username-prohibited-characters":{},"up-username-not-idn-homograph":{}},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"email","displayName":"${email}","validations":{"email":{},"length":{"max":255}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"firstName","displayName":"${firstName}","validations":{"length":{"max":255},"person-name-prohibited-characters":{}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"lastName","displayName":"${lastName}","validations":{"length":{"max":255},"person-name-prohibited-characters":{}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"legacy_user_id","displayName":"legacy_user_id","validations":{"length":{"max":20}},"permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false},{"name":"creado_por_op","displayName":"creado_por_op","validations":{"length":{"max":64}},"permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false},{"name":"mfa_requerido","displayName":"mfa_requerido","validations":{"options":{"options":["true","false"]}},"permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false}],"groups":[{"name":"user-metadata","displayHeader":"User metadata","displayDescription":"Attributes, which refer to user metadata"}]}'

@@ -1,0 +1,85 @@
+﻿<#
+.SYNOPSIS
+  Pruebas del IdP del perfil identidad (02-identidad T3). Requiere el IdP levantado (`task up:identidad` en plataforma).
+.DESCRIPTION
+  (1) Discovery y JWKS desde el host por https://auth.<dominio> con TLS verificado.
+  (2) humo.js: discovery, JWKS, configuración del realm (design §2), login PKCE en dos pasos.
+  (3) recuperacion.js: recuperación de contraseña de punta a punta con Mailpit (H-IDN-05) y política (IDN-NF6).
+  (4) fuerza-bruta.js: bloqueo tras 5 fallos (H-IDN-06).
+  (5) Idempotencia: snapshot del realm, segunda importación (config-cli + paso FGAP), snapshot otra vez: iguales.
+  (6) ratelimit.js: sv-ratelimit-login en Traefik (al final: deja la IP limitada unos segundos).
+  Sale con código 1 si algo falla. Compatible con Windows PowerShell 5.1 y pwsh 7.
+#>
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Continue' # PS 5.1: el stderr de docker/k6 no debe abortar
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$plataforma = (Resolve-Path (Join-Path $repo '..\plataforma')).Path
+$dominio = 'sisventas.localhost'
+foreach ($l in Get-Content (Join-Path $plataforma '.env')) { if ($l -match '^\s*SV_DOMINIO=(.+)$') { $dominio = $Matches[1].Trim() } }
+if ($env:SV_DOMINIO) { $dominio = $env:SV_DOMINIO }
+
+$script:fallas = 0
+function Write-Check([string]$Nombre, [bool]$Ok, [string]$Detalle = '') {
+    if ($Ok) { Write-Host ("[OK]    {0} {1}" -f $Nombre, $Detalle) }
+    else { Write-Host ("[FALLA] {0} {1}" -f $Nombre, $Detalle); $script:fallas++ }
+}
+# Corre `task identidad:<tarea>` en plataforma; devuelve las líneas (console.log de k6 en texto plano) y el código
+function Invoke-Task([string[]]$a) {
+    $out = & task -d $plataforma @a 2>&1 | ForEach-Object { "$_" } |
+        Where-Object { $_ -notmatch 'orphan containers|^\s*Container |^task: \[' } |
+        ForEach-Object { $_ -replace '^time="[^"]*" level=info msg="', '' -replace '" source=console$', '' -replace '\\"', '"' }
+    [pscustomobject]@{ Lineas = @($out); Code = $LASTEXITCODE }
+}
+function Invoke-K6([string]$script) {
+    Write-Host "== $script"
+    $r = Invoke-Task @('identidad:k6', '--', $script)
+    $r.Lineas | Where-Object { $_ -match '^\[(OK|FALLA)\]|level=(error|warning)' } | ForEach-Object { Write-Host $_ }
+    Write-Check "$script (código de salida)" ($r.Code -eq 0) "($($r.Code))"
+    $r
+}
+function Get-Snapshot {
+    $r = Invoke-Task @('identidad:k6', '--', 'snapshot.js')
+    ($r.Lineas | Select-String -Pattern 'SNAPSHOT \S+.*' | Select-Object -First 1 | ForEach-Object { $_.Matches[0].Value })
+}
+
+# ------------------------------------------------------------ 1. desde el host
+Write-Host '== 1. Discovery y JWKS desde el host (TLS verificado)'
+$curl = if ($IsLinux -or $IsMacOS) { 'curl' } else { 'curl.exe' }
+[string[]]$tlsExtra = if ($IsLinux -or $IsMacOS) { @() } else { @('--ssl-no-revoke') }
+$issuer = "https://auth.$dominio/realms/sisventas"
+$d = & $curl @($tlsExtra + @('-sS', '--max-time', '10', "$issuer/.well-known/openid-configuration")) 2>&1
+$okD = ($LASTEXITCODE -eq 0)
+$disc = $null
+if ($okD) { try { $disc = ($d -join '') | ConvertFrom-Json } catch { $okD = $false } }
+Write-Check "$issuer/.well-known/openid-configuration" ($okD -and $disc.issuer -eq $issuer) $(if (-not $okD) { "($d)" } else { '' })
+if ($okD) {
+    $j = & $curl @($tlsExtra + @('-sS', '--max-time', '10', $disc.jwks_uri)) 2>&1
+    $keys = $null
+    try { $keys = (($j -join '') | ConvertFrom-Json).keys } catch { }
+    Write-Check 'JWKS con clave RS256' ($null -ne ($keys | Where-Object { $_.alg -eq 'RS256' -and $_.use -eq 'sig' })) ''
+}
+
+# ------------------------------------------------------------ 2-4. pruebas k6
+[void](Invoke-K6 'humo.js')
+[void](Invoke-K6 'recuperacion.js')
+[void](Invoke-K6 'fuerza-bruta.js')
+
+# ------------------------------------------------------------ 5. idempotencia
+Write-Host '== 5. Idempotencia de la importación'
+$s1 = Get-Snapshot
+$imp = Invoke-Task @('identidad:import')
+$imp.Lineas | Select-String -Pattern 'ran in|ERROR|FGAP' | ForEach-Object { Write-Host "  $($_.Line.Trim())" }
+Write-Check 'segunda importación sin errores' ($imp.Code -eq 0) "($($imp.Code))"
+$s2 = Get-Snapshot
+Write-Host "  antes:   $s1"
+Write-Host "  después: $s2"
+Write-Check 'segunda importación no produce cambios (snapshot igual)' ([bool]$s1 -and $s1 -eq $s2) ''
+
+# ------------------------------------------------------------ 6. rate limit (al final)
+[void](Invoke-K6 'ratelimit.js')
+
+Write-Host ''
+if ($script:fallas -gt 0) { Write-Host "RESULTADO: $($script:fallas) falla(s)"; exit 1 }
+Write-Host 'RESULTADO: todo OK'
