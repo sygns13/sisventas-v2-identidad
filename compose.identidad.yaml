@@ -125,6 +125,14 @@ services:
       SV_SMTP_HOST: ${SV_SMTP_HOST:?falta plataforma/.env (task env)}
       SV_SMTP_PORT: ${SV_SMTP_PORT:?falta plataforma/.env (task env)}
       SV_SMTP_FROM: ${SV_SMTP_FROM:?falta plataforma/.env (task env)}
+      # redirect_uris/web origins del SPA (https://app.<dominio>) y secretos de las cuentas de servicio (T4, design §8)
+      SV_DOMINIO: ${SV_DOMINIO:-sisventas.localhost}
+      SV_IDP_CLIENT_ORGANIZACION_SECRET: ${SV_IDP_CLIENT_ORGANIZACION_SECRET:?falta plataforma/.env (task env)}
+      SV_IDP_CLIENT_FACTURACION_SECRET: ${SV_IDP_CLIENT_FACTURACION_SECRET:?falta plataforma/.env (task env)}
+      SV_IDP_CLIENT_REPORTES_SECRET: ${SV_IDP_CLIENT_REPORTES_SECRET:?falta plataforma/.env (task env)}
+      SV_IDP_CLIENT_MIGRACION_SECRET: ${SV_IDP_CLIENT_MIGRACION_SECRET:?falta plataforma/.env (task env)}
+      SV_IDP_CLIENT_VENTAS_SECRET: ${SV_IDP_CLIENT_VENTAS_SECRET:?falta plataforma/.env (task env)}
+      SV_IDP_CLIENT_COMPRAS_SECRET: ${SV_IDP_CLIENT_COMPRAS_SECRET:?falta plataforma/.env (task env)}
     volumes:
       - ./realm:/config:ro
     networks: [sv-internal]
@@ -154,6 +162,9 @@ services:
     environment:
       <<: *admin-idp
       SV_DOMINIO: ${SV_DOMINIO:-sisventas.localhost}
+      # Cuentas de servicio que prueban claims.js y fgap.js (T4)
+      SV_IDP_CLIENT_FACTURACION_SECRET: ${SV_IDP_CLIENT_FACTURACION_SECRET:?falta plataforma/.env (task env)}
+      SV_IDP_CLIENT_ORGANIZACION_SECRET: ${SV_IDP_CLIENT_ORGANIZACION_SECRET:?falta plataforma/.env (task env)}
       K6_NO_USAGE_REPORT: "true"
       # CA local de mkcert (montada por `task identidad:k6`): TLS verificado contra https://auth.<dominio>
       SSL_CERT_FILE: /ca/rootCA.pem

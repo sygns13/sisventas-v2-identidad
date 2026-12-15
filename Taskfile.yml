@@ -19,7 +19,7 @@ tasks:
     cmds: ["task -d {{.PLAT}} identidad:import"]
 
   test:
-    desc: "Pruebas del IdP (scripts/pruebas.ps1): humo, recuperación con Mailpit, fuerza bruta, idempotencia, rate limit"
+    desc: "Pruebas del IdP (scripts/pruebas.ps1): semilla, humo, claims, MFA, selección de empresa, FGAP, recuperación, fuerza bruta, idempotencia, rate limit"
     cmds: ["task -d {{.PLAT}} identidad:test"]
 
   k6:
