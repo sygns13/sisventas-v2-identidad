@@ -186,8 +186,10 @@ clients:
     optionalClientScopes: []
   - clientId: svc-migracion
     name: svc-migracion
-    description: Solo para la carga de datos (T7, ADR-017)
-    enabled: true
+    # Solo local (R18: en producción no se migra nada). SV_IDP_MIGRACION_HABILITADO=true solo en plataforma/.env local;
+    # el compose usa false si falta. Permisos FGAP v2 en realm-fgap/ (pol-svc-migracion, R147)
+    description: Carga de usuarios de prueba (02 T7, ADR-017). Solo local
+    enabled: $(env:SV_IDP_MIGRACION_HABILITADO)
     publicClient: false
     standardFlowEnabled: false
     directAccessGrantsEnabled: false
@@ -196,7 +198,7 @@ clients:
     clientAuthenticatorType: client-secret
     secret: $(env:SV_IDP_CLIENT_MIGRACION_SECRET)
     protocol: openid-connect
-    defaultClientScopes: [basic, service_account, sv-aud]
+    defaultClientScopes: [basic, service_account, sv-aud, kc-admin-api]
     optionalClientScopes: []
   - clientId: svc-ventas
     name: svc-ventas
@@ -324,6 +326,11 @@ clientScopeMappings:
   account:
     - client: sisventas-spa
       roles: [view-profile]
+  # svc-migracion (T7): la Admin API lee los roles query-* del TOKEN (con fullScopeAllowed=false no salen sin este mapping).
+  # query-clients: buscar sisventas-api por clientId (ver el cliente y sus roles lo da perm-svc-cliente-api, R147)
+  realm-management:
+    - client: svc-migracion
+      roles: [query-users, query-groups, query-organizations, query-clients, view-users, view-organizations]
 
 # --- Cuenta de servicio de svc-organizacion: roles query-* de realm-management (acceso base a las búsquedas;
 # ver/modificar lo dan los permisos FGAP v2 de realm-fgap/, R47) ---
@@ -333,6 +340,12 @@ users:
     serviceAccountClientId: svc-organizacion
     clientRoles:
       realm-management: [query-users, query-groups, query-organizations]
+  # svc-migracion (02 T7): igual que svc-organizacion; los permisos FGAP v2 en realm-fgap/ (R147)
+  - username: service-account-svc-migracion
+    enabled: true
+    serviceAccountClientId: svc-migracion
+    clientRoles:
+      realm-management: [query-users, query-groups, query-organizations, query-clients, view-users, view-organizations]
 
 # --- Flujo de navegador (H-IDN-09, H-IDN-10; design §2, R48, R55) ---
 browserFlow: browser-sv
@@ -408,11 +421,11 @@ authenticatorConfig:
   - { alias: cond-sin-otp-opcional, config: { credentials: otp, included: "false" } }
 
 # --- Perfil de usuario declarativo (KC 26 descarta sin aviso los atributos no declarados) ---
-# legacy_user_id (T7), creado_por_op (03, compensación) y mfa_requerido (03, R48): visibles y editables SOLO por admin.
+# legacy_user_id y username_legado (T7, informativo), creado_por_op (03, compensación) y mfa_requerido (03, R48): visibles y editables SOLO por admin.
 components:
   org.keycloak.userprofile.UserProfileProvider:
     - providerId: declarative-user-profile
       subComponents: {}
       config:
         kc.user.profile.config:
-          - '{"attributes":[{"name":"username","displayName":"${username}","validations":{"length":{"min":3,"max":255},"username-prohibited-characters":{},"up-username-not-idn-homograph":{}},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"email","displayName":"${email}","validations":{"email":{},"length":{"max":255}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"firstName","displayName":"${firstName}","validations":{"length":{"max":255},"person-name-prohibited-characters":{}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"lastName","displayName":"${lastName}","validations":{"length":{"max":255},"person-name-prohibited-characters":{}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"legacy_user_id","displayName":"legacy_user_id","validations":{"length":{"max":20}},"permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false},{"name":"creado_por_op","displayName":"creado_por_op","validations":{"length":{"max":64}},"permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false},{"name":"mfa_requerido","displayName":"mfa_requerido","validations":{"options":{"options":["true","false"]}},"permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false}],"groups":[{"name":"user-metadata","displayHeader":"User metadata","displayDescription":"Attributes, which refer to user metadata"}]}'
+          - '{"attributes":[{"name":"username","displayName":"${username}","validations":{"length":{"min":3,"max":255},"username-prohibited-characters":{},"up-username-not-idn-homograph":{}},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"email","displayName":"${email}","validations":{"email":{},"length":{"max":255}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"firstName","displayName":"${firstName}","validations":{"length":{"max":255},"person-name-prohibited-characters":{}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"lastName","displayName":"${lastName}","validations":{"length":{"max":255},"person-name-prohibited-characters":{}},"required":{"roles":["user"]},"permissions":{"view":["admin","user"],"edit":["admin","user"]},"multivalued":false},{"name":"legacy_user_id","displayName":"legacy_user_id","validations":{"length":{"max":20}},"permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false},{"name":"creado_por_op","displayName":"creado_por_op","validations":{"length":{"max":64}},"permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false},{"name":"username_legado","displayName":"username_legado","validations":{"length":{"max":255}},"permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false},{"name":"mfa_requerido","displayName":"mfa_requerido","validations":{"options":{"options":["true","false"]}},"permissions":{"view":["admin"],"edit":["admin"]},"multivalued":false}],"groups":[{"name":"user-metadata","displayHeader":"User metadata","displayDescription":"Attributes, which refer to user metadata"}]}'
