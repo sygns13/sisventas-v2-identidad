@@ -72,7 +72,7 @@ mismos pasos en el IdP que hará `orgctl` (03 design §6.1):
 Es idempotente: busca la organización por `ruc` (y por `alias` si se da `ID`) y al dueño por email. Si el `ruc` ya
 pertenece a otra organización, o el `ID` ya existe con otro `ruc`, falla sin tocar nada. La salida termina con
 `EMPRESA tenant_id=… org_id=… dueno_id=…`. **Anotar el `tenant_id`:** es el UUID de la empresa que usará Organización
-(`orgctl` debe reutilizarlo: P-IDN-11). La prueba es la sección 4b de `task test`.
+(`orgctl` lo reutiliza: busca por `ruc`, R159). La prueba es la sección 4b de `task test`.
 
 - **Correo:** en local llega a Mailpit. En producción necesita el SMTP real (§6).
 - **Sin poder correr el task** (otro entorno, admin con MFA): seguir los mismos pasos con la Admin API, como en el script:
@@ -191,13 +191,14 @@ docker logs sisventas-v2-keycloak-1 2>&1 | Select-String '"loggerName":"org.keyc
   ForEach-Object { $_.Line } | Set-Content -Encoding utf8 eventos-log.jsonl
 ```
 
-**Loki:** hoy **no** llegan. El collector solo recibe OTLP y nadie recoge el stdout de los contenedores; los eventos
-tampoco llevan `tenant_id`. Pendiente: P-IDN-10.
+**Loki:** hoy **no** llegan. El collector solo recibe OTLP y nadie recoge el stdout de los contenedores. Decidido
+(R158): `01` T10 agrega la recolección de logs de contenedores hacia Loki. Los eventos seguirán sin `tenant_id`: se
+cruzan por `userId` con la membresía de la organización.
 
-## 6. SMTP de producción (P-IDN-01, abierta)
+## 6. SMTP de producción (se habilita en el despliegue, R157)
 
-En local, el realm envía por Mailpit (`SV_SMTP_HOST=mailpit`, `SV_SMTP_PORT=1025`, sin TLS ni autenticación). Para
-producción, cuando se defina el proveedor:
+En local, el realm envía por Mailpit (`SV_SMTP_HOST=mailpit`, `SV_SMTP_PORT=1025`, sin TLS ni autenticación). El de
+producción se configura en el despliegue (`01` T10), con el proveedor elegido:
 
 - poner `SV_SMTP_HOST`, `SV_SMTP_PORT` y `SV_SMTP_FROM` en el `.env` del entorno;
 - en `realm/sisventas.yaml` (`smtpServer`), pasar `starttls` o `ssl` y `auth` a `true` y agregar `user` y `password`
