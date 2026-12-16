@@ -331,15 +331,19 @@ clientScopeMappings:
   realm-management:
     - client: svc-migracion
       roles: [query-users, query-groups, query-organizations, query-clients, view-users, view-organizations]
+    # svc-organizacion (03 T6): view-users y view-organizations para buscar por email (R58), hallar la organización y,
+    # en T7, listar miembros (reconciliador). No suman permisos: FGAP ya le da view sobre todo el tipo (R205)
+    - client: svc-organizacion
+      roles: [query-users, query-groups, query-organizations, view-users, view-organizations]
 
-# --- Cuenta de servicio de svc-organizacion: roles query-* de realm-management (acceso base a las búsquedas;
-# ver/modificar lo dan los permisos FGAP v2 de realm-fgap/, R47) ---
+# --- Cuenta de servicio de svc-organizacion: roles query-* de realm-management (acceso base a las búsquedas) y view-*
+# (los listados filtrados por FGAP salen vacíos, spike b; R205); modificar lo dan los permisos FGAP v2 de realm-fgap/, R47 ---
 users:
   - username: service-account-svc-organizacion
     enabled: true
     serviceAccountClientId: svc-organizacion
     clientRoles:
-      realm-management: [query-users, query-groups, query-organizations]
+      realm-management: [query-users, query-groups, query-organizations, view-users, view-organizations]
   # svc-migracion (02 T7): igual que svc-organizacion; los permisos FGAP v2 en realm-fgap/ (R147)
   - username: service-account-svc-migracion
     enabled: true

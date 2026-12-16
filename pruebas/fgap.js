@@ -1,6 +1,6 @@
 // Cuenta de servicio svc-organizacion (02-identidad T4; design §2 y §10, R47; H-IDN-07). Requiere semilla.js y el paso
 // realm-fgap/aplicar.js. Base: spike/k6/b-fgap.js (modo "todos") y a2-svc-grupos.js.
-// Puede: ver/crear/editar usuarios, membresías, grupos rol-* de organización con roles de sisventas-api, reset de contraseña.
+// Puede: ver/crear/editar usuarios, buscarlos por email y listar miembros (view-users/view-organizations, 03 T6), membresías, grupos rol-* de organización con roles de sisventas-api, reset de contraseña.
 // NO puede: asignar platform-admin ni roles de realm-management (a usuarios ni a grupos), leer los permisos FGAP.
 // svc-migracion (T7, R147): además asigna platform-admin y lista usuarios/organizaciones; sin otra escalada.
 // Otra cuenta de servicio (svc-facturacion) no usa la Admin API.
@@ -41,6 +41,11 @@ export default function () {
     verificar('ver usuario', ok(s('GET', `/users/${vendA}`)));
     verificar('buscar usuarios', ok(s('GET', `/users?max=5`)));
     verificar('listar organizaciones y miembros', ok(s('GET', '/organizations')) && ok(s('GET', `/organizations/${oa}/members`)));
+    // 03 T6 (R58, R205): view-users y view-organizations; sin ellos los listados filtrados por FGAP salen vacíos
+    const be = http.get(`${ADMIN_R}/users?exact=true&email=${encodeURIComponent(U.vendA)}`, S);
+    verificar('buscar usuario por email (R58)', be.status === 200 && be.json().length === 1, `(${be.status})`);
+    const lm = http.get(`${ADMIN_R}/organizations/${oa}/members?max=1000`, S);
+    verificar('listar miembros de la organización (no vacío)', lm.status === 200 && lm.json().some((m) => m.id === vendA), `(${lm.status})`);
     const cu = http.post(`${ADMIN_R}/users`, JSON.stringify({ username: email, email, firstName: 'Prueba', lastName: 'Fgap', enabled: true }), S);
     nuevo = cu.status === 201 ? location(cu).split('/').pop() : null;
     verificar('crear usuario', cu.status === 201, `(${cu.status})`);
