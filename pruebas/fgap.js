@@ -1,6 +1,6 @@
 // Cuenta de servicio svc-organizacion (02-identidad T4; design §2 y §10, R47; H-IDN-07). Requiere semilla.js y el paso
 // realm-fgap/aplicar.js. Base: spike/k6/b-fgap.js (modo "todos") y a2-svc-grupos.js.
-// Puede: ver/crear/editar usuarios, buscarlos por email y listar miembros (view-users/view-organizations, 03 T6), membresías, grupos rol-* de organización con roles de sisventas-api, reset de contraseña.
+// Puede: ver/crear/editar usuarios, buscarlos por email y listar miembros (view-users/view-organizations, 03 T6), membresías, grupos rol-* de organización con roles de sisventas-api, reset de contraseña, ver el cliente sisventas-api y sus roles (03 T9).
 // NO puede: asignar platform-admin ni roles de realm-management (a usuarios ni a grupos), leer los permisos FGAP.
 // svc-migracion (T7, R147): además asigna platform-admin y lista usuarios/organizaciones; sin otra escalada.
 // Otra cuenta de servicio (svc-facturacion) no usa la Admin API.
@@ -62,6 +62,14 @@ export default function () {
         ok(s('DELETE', `/organizations/${oa}/groups/${grupo}/members/${nuevo}`)));
     }
     verificar('asignar rol de sisventas-api al usuario', ok(s('POST', `/users/${nuevo}/role-mappings/clients/${api}`, [cajero])));
+    // 03 T9 (orgctl): query-clients + perm-svc-cliente-api → ve sisventas-api y sus roles para los grupos rol-*; nada más
+    const cApi = http.get(`${ADMIN_R}/clients?clientId=sisventas-api`, S);
+    verificar('ver el cliente sisventas-api y sus roles (03 T9)', cApi.status === 200 && cApi.json().length === 1 &&
+      ok(s('GET', `/clients/${api}/roles`)), `(${cApi.status})`);
+    const cFac = http.get(`${ADMIN_R}/clients?clientId=svc-facturacion`, S);
+    verificar('NO ve otros clientes', cFac.status === 403 || (cFac.status === 200 && cFac.json().length === 0), `(${cFac.status})`);
+    verificar('NO lee el secreto de sisventas-api', no(s('GET', `/clients/${api}/client-secret`)));
+    verificar('NO edita sisventas-api', no(s('PUT', `/clients/${api}`, { clientId: 'sisventas-api', description: 'Hack' })));
 
     // --- Escalada: denegado (R47, IDN-R4) ---
     verificar('NO asigna platform-admin a un usuario', no(s('POST', `/users/${nuevo}/role-mappings/realm`, [plat])));
