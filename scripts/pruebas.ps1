@@ -5,7 +5,7 @@
   (1) Discovery y JWKS desde el host por https://auth.<dominio> con TLS verificado.
   (2) semilla.js (datos sintéticos, T4) y humo.js: discovery, JWKS, configuración del realm, clientes y scopes, login PKCE.
   (2b) T4: claims.js (contrato de tokens, redirect_uri no registrada), mfa.js (H-IDN-09), seleccion.js (H-IDN-10),
-       fgap.js (svc-organizacion sin escalada).
+       fgap.js (svc-organizacion sin escalada), orgctl.js (cliente sv-orgctl: device grant de platform-admin, 03 T9).
   (3) recuperacion.js: recuperación de contraseña de punta a punta con Mailpit (H-IDN-05) y política (IDN-NF6).
   (4) fuerza-bruta.js: bloqueo tras 5 fallos (H-IDN-06).
   (4b) T8: `task empresa:agregar` dos veces (idempotente), conflicto de ruc y empresa.js (organización, invitación, token del dueño).
@@ -71,6 +71,7 @@ if ($okD) {
 [void](Invoke-K6 'mfa.js')
 [void](Invoke-K6 'seleccion.js')
 [void](Invoke-K6 'fgap.js')
+[void](Invoke-K6 'orgctl.js')
 [void](Invoke-K6 'recuperacion.js')
 [void](Invoke-K6 'fuerza-bruta.js')
 
