@@ -28,6 +28,7 @@ export const U = {
   vendA: 'vend-a@a.test', // vendedor en A
   adminA: 'admin-a@a.test', // empresa-admin en A, mfa_requerido=true (H-IDN-09)
   adminB: 'admin-b@b.test', // empresa-admin en B
+  almacenB: 'almacen-b@b.test', // almacenero en B (e2e de catalogo, 04 T9)
   multi: 'multi@x.test', // empresa-admin en A y vendedor en B (H-IDN-10)
   plataforma: 'plataforma@x.test', // platform-admin, sin empresa
 };
