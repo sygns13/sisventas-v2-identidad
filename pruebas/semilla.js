@@ -21,6 +21,7 @@ const USUARIOS = {
   [U.vendA]: { firstName: 'Vendedor', lastName: 'A', empresas: { [TENANT_A]: ['vendedor'] } },
   [U.adminA]: { firstName: 'Admin', lastName: 'A', attributes: { mfa_requerido: ['true'] }, empresas: { [TENANT_A]: ['empresa-admin'] } },
   [U.adminB]: { firstName: 'Admin', lastName: 'B', empresas: { [TENANT_B]: ['empresa-admin'] } },
+  [U.almacenB]: { firstName: 'Almacenero', lastName: 'B', empresas: { [TENANT_B]: ['almacenero'] } },
   [U.multi]: { firstName: 'Multi', lastName: 'Empresa', empresas: { [TENANT_A]: ['empresa-admin'], [TENANT_B]: ['vendedor'] } },
   [U.plataforma]: { firstName: 'Admin', lastName: 'Plataforma', realm: ['platform-admin'], empresas: {} },
 };
