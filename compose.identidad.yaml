@@ -140,6 +140,7 @@ services:
       SV_IDP_MIGRACION_HABILITADO: ${SV_IDP_MIGRACION_HABILITADO:-false}
       SV_IDP_CLIENT_VENTAS_SECRET: ${SV_IDP_CLIENT_VENTAS_SECRET:?falta plataforma/.env (task env)}
       SV_IDP_CLIENT_COMPRAS_SECRET: ${SV_IDP_CLIENT_COMPRAS_SECRET:?falta plataforma/.env (task env)}
+      SV_IDP_CLIENT_PRECIOS_SECRET: ${SV_IDP_CLIENT_PRECIOS_SECRET:?falta plataforma/.env (task env)}
     volumes:
       - ./realm:/config:ro
     networks: [sv-internal]
