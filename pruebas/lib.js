@@ -27,6 +27,9 @@ export const TENANT_B = '01938f00-0000-7000-8000-00000000e00b';
 export const U = {
   vendA: 'vend-a@a.test', // vendedor en A
   adminA: 'admin-a@a.test', // empresa-admin en A, mfa_requerido=true (H-IDN-09)
+  duenoA: 'dueno-a@a.test', // empresa-owner en A, sin mfa_requerido (e2e del SPA, 14 T4)
+  cajeroA: 'cajero-a@a.test', // cajero en A (14 T4)
+  reportesA: 'reportes-a@a.test', // reportes-lectura en A (14 T4)
   adminB: 'admin-b@b.test', // empresa-admin en B
   almacenB: 'almacen-b@b.test', // almacenero en B (e2e de catalogo, 04 T9)
   multi: 'multi@x.test', // empresa-admin en A y vendedor en B (H-IDN-10)
