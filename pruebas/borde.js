@@ -80,7 +80,9 @@ export default function () {
 
   // ---------------------------------------------------------------- (3) GraphQL
   rechazo401('borde: POST /graphql sin token', http.post(`${APP}/graphql`, '{"query":"{__typename}"}', { headers: { 'Content-Type': 'application/json' } }));
-  rechazo401('borde: GET /graphql sin token', http.get(`${APP}/graphql`));
+  // Solo POST: una consulta por GET va en la URL, fuera de los 64 KB (13 T3, R536)
+  const get = http.get(`${APP}/graphql?query=%7B__typename%7D`);
+  verificar('borde: GET /graphql no llega al router', get.status === 404, `(${get.status})`);
   const ws = http.get(`${APP}/graphql/ws`);
   // Va sin ForwardAuth, así que solo admite el handshake WebSocket: sin Upgrade no hay ruta (13 T3; el resto del
   // WebSocket lo prueba la e2e de graphql-router)
