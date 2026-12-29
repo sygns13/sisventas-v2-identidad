@@ -20,6 +20,9 @@ const ORGS = [
 const USUARIOS = {
   [U.vendA]: { firstName: 'Vendedor', lastName: 'A', empresas: { [TENANT_A]: ['vendedor'] } },
   [U.adminA]: { firstName: 'Admin', lastName: 'A', attributes: { mfa_requerido: ['true'] }, empresas: { [TENANT_A]: ['empresa-admin'] } },
+  [U.duenoA]: { firstName: 'Dueño', lastName: 'A', empresas: { [TENANT_A]: ['empresa-owner'] } },
+  [U.cajeroA]: { firstName: 'Cajero', lastName: 'A', empresas: { [TENANT_A]: ['cajero'] } },
+  [U.reportesA]: { firstName: 'Reportes', lastName: 'A', empresas: { [TENANT_A]: ['reportes-lectura'] } },
   [U.adminB]: { firstName: 'Admin', lastName: 'B', empresas: { [TENANT_B]: ['empresa-admin'] } },
   [U.almacenB]: { firstName: 'Almacenero', lastName: 'B', empresas: { [TENANT_B]: ['almacenero'] } },
   [U.multi]: { firstName: 'Multi', lastName: 'Empresa', empresas: { [TENANT_A]: ['empresa-admin'], [TENANT_B]: ['vendedor'] } },
