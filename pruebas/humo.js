@@ -74,7 +74,7 @@ function configuracion(t) {
 }
 
 // Clientes, roles de empresa y scopes (T4; design §2)
-const SVC = ['svc-organizacion', 'svc-facturacion', 'svc-reportes', 'svc-migracion', 'svc-ventas', 'svc-compras', 'svc-precios'];
+const SVC = ['svc-organizacion', 'svc-facturacion', 'svc-reportes', 'svc-migracion', 'svc-ventas', 'svc-compras', 'svc-precios', 'svc-inventario'];
 function clientes(t) {
   const cl = (id) => (http.get(`${ADMIN_R}/clients?clientId=${id}`, hdr(t)).json() || [])[0];
   const spa = cl('sisventas-spa');
